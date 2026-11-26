@@ -8,6 +8,8 @@ I don't know if I'm just a potato or what, but I've tried a handful of addons th
 
 So that's what this is. You don't need to know how any of the quests or chains work, which step is the right one to be on, etc. Worth Preparing checks all of that for you and boils it down per dungeon. When the answer is "not yet", it tells you what to do next, and if you want, it walks you through it.
 
+_**<span style="color:#E67E23;">[Dungeon Journal](https://www.curseforge.com/wow/addons/dungeonjournal) is absolutely required.</span>**_
+
 ## Installation
 
 Drop the `WorthPreparing` folder into your `Interface/AddOns` directory, or install it with CurseForge or any CurseForge-compatible addon manager. You'll need DungeonJournal installed too (see "What you need" below).
@@ -29,7 +31,7 @@ Open it up and every dungeon gets one of these:
 * **Done:** you've done every quest there. Nice.
 * **No quests:** nothing here for your character.
 
-That's it. Everything below is just ways to get from "not read" to "ready" with as little thinking as possible.
+That's it. Everything below is just ways to get from "not ready" to "ready" with as little thinking as possible.
 
 ## What it does
 
