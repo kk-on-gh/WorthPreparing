@@ -9,6 +9,7 @@
 ## IconTexture: Interface\AddOns\WorthPreparing\Media\MinimapIcon.png
 ## X-Category: Quests
 ## X-License: GPL-3.0
+## X-Wago-ID: RNL4WENo
 
 Libs/WorthComms/WorthComms.lua
 
