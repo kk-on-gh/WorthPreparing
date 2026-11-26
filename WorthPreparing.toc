@@ -1,0 +1,41 @@
+## Interface: 16001
+## Title: Worth Preparing
+## Notes: One clear answer before every dungeon: do you have all its quests? Reads ForeverDungeonJournal's quest data.
+## Author: Malice
+## Version: 0.1
+## Dependencies: ForeverDungeonJournal
+## OptionalDeps: EllesmereUI, TomTom, ShortestPathForever
+## SavedVariables: WorthPreparingDB
+## IconTexture: Interface\AddOns\WorthPreparing\Media\MinimapIcon.png
+## X-Category: Quests
+## X-License: GPL-3.0
+
+Libs/WorthComms/WorthComms.lua
+
+Core/Namespace.lua
+Core/Changelog.lua
+Core/Database.lua
+Core/Debug.lua
+Core/Journal.lua
+Core/Readiness.lua
+Core/Characters.lua
+Core/Party.lua
+Core/Art.lua
+Core/Route.lua
+Core/Waypoints.lua
+Core/Guide.lua
+Core/Events.lua
+Core/Slash.lua
+Core/Minimap.lua
+
+UI/Skin.lua
+UI/Widgets.lua
+UI/MainWindow.lua
+UI/DungeonList.lua
+UI/DungeonDetail.lua
+UI/Roster.lua
+UI/Party.lua
+UI/Options.lua
+UI/About.lua
+UI/Tour.lua
+UI/Debug.lua

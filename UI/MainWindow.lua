@@ -1,0 +1,486 @@
+local ns = WorthPreparing
+local Skin = ns.Skin
+
+local MIN_WIDTH, MIN_HEIGHT = 760, 460
+local DEFAULT_WIDTH, DEFAULT_HEIGHT = 900, 560
+local MINIMIZED_WIDTH, MINIMIZED_HEIGHT = 280, 56
+local CONTENT_TOP = 68
+local SKINNED_TAB_HEIGHT, SKINNED_CONTENT_TOP, SKINNED_MINIMIZED_HEIGHT = 26, 62, 30
+local LIST_MIN_WIDTH, DETAIL_MIN_WIDTH = 240, 420
+
+local TAB_DUNGEONS, TAB_ROSTER, TAB_PARTY, TAB_OPTIONS, TAB_ABOUT = 1, 2, 3, 4, 5
+local TAB_LABELS = { "Dungeons", "Roster", "Party", "Options", "About" }
+
+local mainFrame
+local contents = {}
+local tabButtons = {}
+
+local function screenSize()
+	local scale = mainFrame and mainFrame:GetScale() or ns.GetSettings().uiScale or 1
+	return UIParent:GetWidth() / scale, UIParent:GetHeight() / scale
+end
+
+local function savePosition()
+	local settings = ns.GetSettings()
+	local point, _, relativePoint, x, y = mainFrame:GetPoint()
+	settings.windowPoint, settings.windowRelativePoint, settings.windowX, settings.windowY = point, relativePoint, x, y
+end
+
+local function saveSize()
+	local settings = ns.GetSettings()
+	settings.windowWidth, settings.windowHeight = mainFrame:GetSize()
+end
+
+-- hand-rolled: StartSizing misbehaves under a custom SetScale
+local function createResizeGrip()
+	local grip = CreateFrame("Button", nil, mainFrame)
+	grip:SetSize(16, 16)
+	grip:SetPoint("BOTTOMRIGHT", -4, 4)
+	grip:SetNormalTexture("Interface/ChatFrame/UI-ChatIM-SizeGrabber-Up")
+	grip:SetHighlightTexture("Interface/ChatFrame/UI-ChatIM-SizeGrabber-Highlight")
+	grip:SetPushedTexture("Interface/ChatFrame/UI-ChatIM-SizeGrabber-Down")
+	Skin.ResizeGrip(grip)
+	local startX, startY, startW, startH
+	local function onResize()
+		local scale = mainFrame:GetEffectiveScale()
+		local x, y = GetCursorPosition()
+		x, y = x / scale, y / scale
+		local screenWidth, screenHeight = screenSize()
+		local w = math.max(MIN_WIDTH, math.min(screenWidth, startW + (x - startX)))
+		local h = math.max(MIN_HEIGHT, math.min(screenHeight, startH - (y - startY)))
+		mainFrame:SetSize(w, h)
+	end
+	grip:SetScript("OnMouseDown", function(self)
+		local left, top = mainFrame:GetLeft(), mainFrame:GetTop()
+		mainFrame:ClearAllPoints()
+		mainFrame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+		local scale = mainFrame:GetEffectiveScale()
+		local x, y = GetCursorPosition()
+		startX, startY = x / scale, y / scale
+		startW, startH = mainFrame:GetSize()
+		self:SetScript("OnUpdate", onResize)
+	end)
+	grip:SetScript("OnMouseUp", function(self)
+		self:SetScript("OnUpdate", nil)
+		savePosition()
+		saveSize()
+	end)
+	return grip
+end
+
+function ns.RefreshFooter()
+	if not mainFrame then
+		return
+	end
+	local parts = { "Level " .. ns.PlayerLevel() }
+	if ns.Journal.Available() then
+		local ready, missing = 0, 0
+		for _, dungeon in ipairs(ns.Journal.Dungeons()) do
+			if ns.Readiness.NearLevel(dungeon) then
+				local verdict = ns.Readiness.Evaluate(dungeon).verdict
+				if verdict == "ready" then
+					ready = ready + 1
+				elseif verdict == "missing" then
+					missing = missing + 1
+				end
+			end
+		end
+		parts[#parts + 1] = "At your level: " .. ready .. " ready, " .. missing .. " missing quests"
+		mainFrame.footerData.text:SetText("\124\124  Data: Dungeon Journal " .. (ns.Journal.Version() or ""))
+		mainFrame.footerData:SetShown(not mainFrame.isMinimized)
+	else
+		parts[#parts + 1] = ns.ColorText("ForeverDungeonJournal isn't loaded", ns.COLORS.bad)
+		mainFrame.footerData:Hide()
+	end
+	mainFrame.footer:SetText(table.concat(parts, "  \124\124  "))
+	mainFrame.footerData:SetSize(mainFrame.footerData.text:GetStringWidth() + 4, 16)
+end
+
+local function layoutSplit()
+	local content = contents[TAB_DUNGEONS]
+	if not content or not content.listPane then
+		return
+	end
+	local total = content:GetWidth() - 24
+	if total <= 0 then
+		return
+	end
+	local listWidth = math.floor(total * (ns.GetSettings().listSplit or 0.36))
+	listWidth = math.max(LIST_MIN_WIDTH, math.min(listWidth, total - DETAIL_MIN_WIDTH))
+	content.listPane:SetWidth(listWidth)
+end
+
+local function createDungeonsContent(content)
+	local listPane = CreateFrame("Frame", nil, content)
+	listPane:SetPoint("TOPLEFT", 12, -4)
+	listPane:SetPoint("BOTTOMLEFT", 12, 0)
+	listPane:SetWidth(300)
+	content.listPane = listPane
+
+	local divider = CreateFrame("Button", nil, content)
+	divider:SetWidth(8)
+	divider:SetPoint("TOPLEFT", listPane, "TOPRIGHT", 0, 0)
+	divider:SetPoint("BOTTOMLEFT", listPane, "BOTTOMRIGHT", 0, 0)
+	local line = divider:CreateTexture(nil, "ARTWORK")
+	line:SetPoint("TOP", 0, -4)
+	line:SetPoint("BOTTOM", 0, 4)
+	line:SetWidth(1)
+	Skin.Line(line, 0.3)
+	local lineHover = divider:CreateTexture(nil, "HIGHLIGHT")
+	lineHover:SetAllPoints()
+	Skin.Accent(lineHover, 0.25)
+	divider:SetScript("OnMouseDown", function(self)
+		self:SetScript("OnUpdate", function()
+			local x = GetCursorPosition() / content:GetEffectiveScale()
+			local total = content:GetWidth() - 24
+			ns.GetSettings().listSplit = math.max(0.2, math.min(0.6, (x - content:GetLeft() - 12) / total))
+			layoutSplit()
+		end)
+	end)
+	divider:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
+	ns.AttachHookTooltip(divider, "Drag to resize the list.")
+
+	local detailPane = CreateFrame("Frame", nil, content)
+	detailPane:SetPoint("TOPLEFT", divider, "TOPRIGHT", 0, 0)
+	detailPane:SetPoint("BOTTOMRIGHT", -12, 0)
+
+	ns.BuildDungeonList(listPane)
+	ns.BuildDungeonDetail(detailPane)
+	content:SetScript("OnSizeChanged", layoutSplit)
+end
+
+local function selectTab(index)
+	for i, content in ipairs(contents) do
+		content:SetShown(i == index)
+	end
+	if index == TAB_DUNGEONS then
+		layoutSplit()
+	end
+	ns.RefreshAll()
+end
+
+local function setTab(index)
+	if PanelTemplates_SetTab then
+		PanelTemplates_SetTab(mainFrame, index)
+	end
+	mainFrame.selectedTab = index
+	for i, tab in ipairs(tabButtons) do
+		Skin.SetTabSelected(tab, i == index)
+	end
+	selectTab(index)
+end
+
+local function createTabs()
+	local prevTab
+	local skinned = Skin.IsActive()
+	for i, label in ipairs(TAB_LABELS) do
+		local tab = CreateFrame("Button", "WPrepFrameTab" .. i, mainFrame, "PanelTabButtonTemplate")
+		tab:SetText(label)
+		tab:SetID(i)
+		if prevTab then
+			tab:SetPoint("LEFT", prevTab, "RIGHT", skinned and 1 or -8, 0)
+		else
+			tab:SetPoint("TOPLEFT", skinned and 12 or 14, skinned and -32 or -36)
+		end
+		tab:SetScript("OnClick", function(self) setTab(self:GetID()) end)
+		if Skin.Tab(tab) then
+			tab:SetHeight(SKINNED_TAB_HEIGHT)
+		end
+		prevTab = tab
+		tabButtons[i] = tab
+		ns.RegisterTourTarget("tab." .. label:lower(), tab)
+	end
+	if PanelTemplates_SetNumTabs then
+		PanelTemplates_SetNumTabs(mainFrame, #TAB_LABELS)
+		PanelTemplates_SetTab(mainFrame, 1)
+	end
+	mainFrame.selectedTab = 1
+	for i, tab in ipairs(tabButtons) do
+		Skin.SetTabSelected(tab, i == 1)
+	end
+end
+
+local function createMainFrame()
+	mainFrame = CreateFrame("Frame", "WPrepFrame", UIParent, "BackdropTemplate")
+	tinsert(UISpecialFrames, "WPrepFrame")
+
+	local settings = ns.GetSettings()
+	mainFrame:SetScale(settings.uiScale)
+	local screenWidth, screenHeight = screenSize()
+	local width = math.max(settings.windowWidth or DEFAULT_WIDTH, MIN_WIDTH)
+	local height = math.max(settings.windowHeight or DEFAULT_HEIGHT, MIN_HEIGHT)
+	mainFrame:SetSize(math.min(width, screenWidth), math.min(height, screenHeight))
+	if settings.windowPoint then
+		mainFrame:SetPoint(settings.windowPoint, UIParent, settings.windowRelativePoint or settings.windowPoint, settings.windowX, settings.windowY)
+	else
+		mainFrame:SetPoint("CENTER")
+	end
+	mainFrame:SetFrameStrata("HIGH")
+	mainFrame:SetToplevel(true)
+	mainFrame:SetMovable(true)
+	mainFrame:SetResizable(true)
+	mainFrame:SetClampedToScreen(true)
+	if mainFrame.SetResizeBounds then
+		mainFrame:SetResizeBounds(MIN_WIDTH, MIN_HEIGHT, screenWidth, screenHeight)
+	end
+	if mainFrame.SetDontSavePosition then
+		mainFrame:SetDontSavePosition(true)
+	end
+	mainFrame:EnableMouse(true)
+	mainFrame:RegisterForDrag("LeftButton")
+	mainFrame:SetScript("OnDragStart", mainFrame.StartMoving)
+	mainFrame:SetScript("OnDragStop", function()
+		mainFrame:StopMovingOrSizing()
+		savePosition()
+	end)
+	local skinned = Skin.Window(mainFrame)
+	if not skinned then
+		mainFrame:SetBackdrop({
+			edgeFile = "Interface/DialogFrame/UI-DialogBox-Border",
+			edgeSize = 32,
+			insets = { left = 11, right = 12, top = 12, bottom = 11 },
+		})
+		mainFrame:SetBackdropBorderColor(0.85, 0.68, 0.3, 1)
+	end
+	mainFrame:SetAlpha(settings.windowAlpha)
+	mainFrame:Hide()
+
+	local footerBand
+	if skinned then
+		footerBand = Skin.CreateArtHost(mainFrame):CreateTexture(nil, "BACKGROUND", nil, -4)
+		footerBand:SetPoint("BOTTOMLEFT", 0, 0)
+		footerBand:SetPoint("BOTTOMRIGHT", 0, 0)
+		footerBand:SetHeight(34)
+		Skin.Band(footerBand)
+	else
+		local fill = mainFrame:CreateTexture(nil, "BACKGROUND", nil, -8)
+		fill:SetPoint("TOPLEFT", 11, -9)
+		fill:SetPoint("BOTTOMRIGHT", -9, 8)
+		fill:SetColorTexture(0.1, 0.08, 0.06, 1)
+
+		local headerBand = mainFrame:CreateTexture(nil, "BACKGROUND", nil, -4)
+		headerBand:SetPoint("TOPLEFT", 14, -12)
+		headerBand:SetPoint("TOPRIGHT", -14, -12)
+		headerBand:SetHeight(22)
+		headerBand:SetColorTexture(0.42, 0.3, 0.14, 1)
+
+		footerBand = mainFrame:CreateTexture(nil, "BACKGROUND", nil, -4)
+		footerBand:SetPoint("BOTTOMLEFT", 14, 12)
+		footerBand:SetPoint("BOTTOMRIGHT", -14, 12)
+		footerBand:SetHeight(22)
+		footerBand:SetColorTexture(0.42, 0.3, 0.14, 1)
+
+		for _, band in ipairs({ headerBand, footerBand }) do
+			local grain = mainFrame:CreateTexture(nil, "BACKGROUND", nil, -3)
+			grain:SetAllPoints(band)
+			grain:SetTexture("Interface\\AchievementFrame\\UI-Achievement-Parchment-Horizontal")
+			grain:SetVertexColor(0.75, 0.6, 0.35, 0.75)
+			band.grain = grain
+		end
+	end
+
+	local title = Skin.Text(mainFrame, "ARTWORK", "GameFontNormalLarge")
+	title:SetPoint("TOP", 0, -14)
+	title:SetText("Worth Preparing")
+	Skin.Title(title, mainFrame)
+
+	local close = ns.CreateButton(mainFrame, "X", 20, 20, function() mainFrame:Hide() end, nil, "CloseButton")
+	close:SetPoint("TOPRIGHT", -18, -13)
+	Skin.CloseButton(close, mainFrame)
+
+	local minimizeButton = ns.CreateButton(mainFrame, "_", 20, skinned and 18 or 20)
+	minimizeButton:SetPoint("RIGHT", close, "LEFT", -4, 0)
+
+	mainFrame.footer = Skin.Text(mainFrame, "ARTWORK", "GameFontNormalSmall")
+	mainFrame.footer:SetPoint("LEFT", footerBand, "LEFT", skinned and 14 or 6, 0)
+	if skinned then
+		Skin.SetFont(mainFrame.footer, "GameFontHighlight")
+		mainFrame.footer:SetTextColor(1, 1, 1, 0.7)
+	else
+		local footerFont, _, footerFlags = mainFrame.footer:GetFont()
+		mainFrame.footer:SetFont(footerFont, 12, footerFlags)
+		mainFrame.footer:SetTextColor(0.06, 0.04, 0.02, 1)
+		mainFrame.footer:SetShadowOffset(0, 0)
+	end
+
+	-- its own frame so the credit shows on hovering just this part
+	local footerData = CreateFrame("Frame", nil, mainFrame)
+	footerData:SetPoint("LEFT", mainFrame.footer, "RIGHT", 8, 0)
+	footerData:SetSize(10, 16)
+	footerData.text = Skin.Text(footerData, "ARTWORK", "GameFontNormalSmall")
+	footerData.text:SetPoint("LEFT")
+	footerData.text:SetFont(mainFrame.footer:GetFont())
+	footerData.text:SetTextColor(mainFrame.footer:GetTextColor())
+	footerData.text:SetShadowOffset(mainFrame.footer:GetShadowOffset())
+	ns.AttachTooltip(footerData, "Thanks to Exehn for the wonderful DungeonJournal quest data!")
+	mainFrame.footerData = footerData
+
+	createTabs()
+
+	for i = 1, #TAB_LABELS do
+		local content = CreateFrame("Frame", nil, mainFrame)
+		content:SetPoint("TOPLEFT", 0, skinned and -SKINNED_CONTENT_TOP or -CONTENT_TOP)
+		content:SetPoint("BOTTOMRIGHT", 0, 44)
+		content:Hide()
+		contents[i] = content
+	end
+	createDungeonsContent(contents[TAB_DUNGEONS])
+	ns.BuildRosterPanel(contents[TAB_ROSTER])
+	ns.BuildPartyPanel(contents[TAB_PARTY])
+	ns.BuildOptionsPanel(contents[TAB_OPTIONS])
+	ns.BuildAboutPanel(contents[TAB_ABOUT])
+
+	local resizeGrip = createResizeGrip()
+	Skin.OnChanged(function() ns.RefreshAll() end)
+
+	local minimized = false
+	local expandedWidth, expandedHeight
+	local function setMinimized(min)
+		local right, top = mainFrame:GetRight(), mainFrame:GetTop()
+		if right and top then
+			mainFrame:ClearAllPoints()
+			mainFrame:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", right, top)
+			savePosition()
+		end
+		minimized = min
+		mainFrame.isMinimized = min
+		mainFrame:SetResizable(not min)
+		resizeGrip:SetShown(not min)
+		for _, tab in ipairs(tabButtons) do
+			tab:SetShown(not min)
+		end
+		footerBand:SetShown(not min)
+		if footerBand.grain then
+			footerBand.grain:SetShown(not min)
+		end
+		mainFrame.footer:SetShown(not min)
+		mainFrame.footerData:SetShown(not min and ns.Journal.Available())
+		if min then
+			expandedWidth, expandedHeight = mainFrame:GetSize()
+			for _, content in ipairs(contents) do
+				content:Hide()
+			end
+			mainFrame:SetSize(MINIMIZED_WIDTH, skinned and SKINNED_MINIMIZED_HEIGHT or MINIMIZED_HEIGHT)
+			minimizeButton:SetText("+")
+		else
+			mainFrame:SetSize(expandedWidth or MIN_WIDTH, expandedHeight or MIN_HEIGHT)
+			selectTab(mainFrame.selectedTab or 1)
+			minimizeButton:SetText("_")
+		end
+	end
+	minimizeButton:SetScript("OnClick", function() setMinimized(not minimized) end)
+	mainFrame.SetMinimized = setMinimized
+
+	mainFrame:SetScript("OnShow", function()
+		ns.viewingKey = nil
+		if not minimized then
+			selectTab(mainFrame.selectedTab or 1)
+		end
+		ns.OfferTourOnce()
+	end)
+end
+
+function ns.SetMainWindowScale(scale)
+	ns.GetSettings().uiScale = scale
+	if mainFrame and ns.SetScaleKeepingTopLeft(mainFrame, scale) then
+		savePosition()
+	end
+end
+
+function ns.EnsureMainFrame()
+	if not mainFrame then
+		createMainFrame()
+	end
+	return mainFrame
+end
+
+function ns.IsMainWindowShown()
+	return mainFrame ~= nil and mainFrame:IsShown() and not mainFrame.isMinimized
+end
+
+function ns.ToggleMainWindow()
+	local f = ns.EnsureMainFrame()
+	f:SetShown(not f:IsShown())
+end
+
+function ns.ShowMainWindow()
+	ns.EnsureMainFrame():Show()
+end
+
+local function goToTab(index)
+	ns.EnsureMainFrame()
+	mainFrame:Show()
+	if mainFrame.isMinimized then
+		mainFrame.SetMinimized(false)
+	end
+	if mainFrame.selectedTab ~= index then
+		setTab(index)
+	end
+end
+
+function ns.SelectDungeonsTab() goToTab(TAB_DUNGEONS) end
+function ns.SelectRosterTab() goToTab(TAB_ROSTER) end
+function ns.SelectPartyTab() goToTab(TAB_PARTY) end
+function ns.SelectOptionsTab() goToTab(TAB_OPTIONS) end
+function ns.SelectAboutTab() goToTab(TAB_ABOUT) end
+
+local TAB_INDEX = { dungeons = TAB_DUNGEONS, roster = TAB_ROSTER, party = TAB_PARTY, options = TAB_OPTIONS, about = TAB_ABOUT }
+
+-- the character the Dungeons tab answers for: nil is the one logged in
+function ns.ViewingCharacter()
+	local key = ns.viewingKey
+	if not key or ns.Characters.IsCurrent(key) then
+		return nil
+	end
+	return ns.Characters.Get(key)
+end
+
+function ns.SetViewing(key)
+	ns.viewingKey = (key and not ns.Characters.IsCurrent(key)) and key or nil
+	ns.RefreshAll()
+end
+
+-- a Roster cell: that character's view of that dungeon
+function ns.ViewDungeonAs(key, dungeonName)
+	goToTab(TAB_DUNGEONS)
+	ns.selectedDungeon = dungeonName
+	ns.SetViewing(key)
+end
+
+function ns.SelectMainTab(name)
+	local index = TAB_INDEX[name]
+	if index then
+		goToTab(index)
+	end
+end
+
+local refreshPending = false
+
+local function refreshAllNow()
+	refreshPending = false
+	if not ns.IsMainWindowShown() then
+		return
+	end
+	if ns.RefreshDungeonList then
+		ns.RefreshDungeonList()
+	end
+	if ns.RefreshDungeonDetail then
+		ns.RefreshDungeonDetail()
+	end
+	if ns.RefreshRoster then
+		ns.RefreshRoster()
+	end
+	if ns.RefreshParty then
+		ns.RefreshParty()
+	end
+	ns.RefreshFooter()
+end
+
+-- coalesced: QUEST_LOG_UPDATE fires in bursts
+function ns.RefreshAll()
+	if refreshPending then
+		return
+	end
+	refreshPending = true
+	C_Timer.After(0.1, refreshAllNow)
+end

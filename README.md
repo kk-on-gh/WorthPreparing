@@ -1,0 +1,96 @@
+# Worth Preparing
+
+Ready or not? Find out before you zone in.
+
+**Worth Preparing** looks at every dungeon quest you could be carrying and gives you one plain answer per dungeon: **you're ready to go in**, or **you're missing something, and here's exactly what and where.**
+
+I don't know if I'm just a potato or what, but I've tried a handful of addons that offer ways to check whether or not you have all the quests before heading into dungeons and none of them are simple enough. Especially once chains start getting involved, I get confused. Am I at the right step to head in? Where do I pick up that quest? Many addons do a fantastic job of cataloguing and showing which quests pertain to a particular dungeon, and some even show a "flow chart" style. Guess even that's not simple enough. I needed a very simple "ready or not" verdict, and help finding what I need if not.
+
+So that's what this is. You don't need to know how any of the quests or chains work, which step is the right one to be on, etc. Worth Preparing checks all of that for you and boils it down per dungeon. When the answer is "not yet", it tells you what to do next, and if you want, it walks you through it.
+
+## Installation
+
+Drop the `WorthPreparing` folder into your `Interface/AddOns` directory, or install it with CurseForge or any CurseForge-compatible addon manager. You'll need DungeonJournal installed too (see "What you need" below).
+
+See [CHANGELOG.md](CHANGELOG.md) for release notes.
+
+## License
+
+GPL-3.0. See [LICENSE](LICENSE).
+
+## The short version
+
+Open it up and every dungeon gets one of these:
+
+* **Ready:** you have every quest for it. Go in.
+* **2 missing:** there's stuff to grab first. It lists each one and where to get it.
+* **Turn in 3:** you finished the run, now go hand things in.
+* **Too low:** its quests open up at a higher level. Come back later.
+* **Done:** you've done every quest there. Nice.
+* **No quests:** nothing here for your character.
+
+That's it. Everything below is just ways to get from "not read" to "ready" with as little thinking as possible.
+
+## What it does
+
+**The Dungeons tab**
+
+![image](https://cdn.jsdelivr.net/gh/kk-on-gh/WorthPreparing-Media@master/Screenshots/dungeons.png)
+
+* Every dungeon with its answer next to it, filtered to the ones around your level by default.
+* Other filters: only the ones you're ready for, only the ones with quests to get, only the ones with class quests, or all of them.
+* A search box that takes dungeon names, quest names, or the short names we're all used to (bfd, sfk, rol...).
+* Click a dungeon to see its quests sorted by what needs doing: the ones you're missing up top, the stuff already in your log below, and anything you've finished at the bottom.
+* Every missing quest says, in simple language, what to do about it: who gives it, which item starts it, and what drops that item, or which step of a chain you're on and what the next one is.
+* Quests that are part of a chain are tagged, and hovering one shows you the whole chain and where you are in it.
+* Class quests are tagged too, and you can choose whether they count toward your answer.
+* Quests that aren't for you (another class, the other faction, already locked out) are tucked away, with the reason why, if you're curious.
+* Each dungeon gets a banner, using Blizzard's loading screen art.
+
+**Guide Me**
+
+* One button that plans your whole trip: every quest to pick up, every chain step, every objective, in an order that makes sense, with the dungeon entrance as the last stop.
+* It points you to each stop and moves on to the next one by itself as you go.
+* Uses Shortest Path Forever if you have it for proper turn-by-turn routes, TomTom if you have that, or the game's own map pin if you have neither.
+* It pauses while you're inside the dungeon, then picks back up afterwards to walk you through your turn-ins.
+
+**The Roster tab**
+
+![image](https://cdn.jsdelivr.net/gh/kk-on-gh/WorthPreparing-Media@master/Screenshots/roster.png)
+
+* Every one of your characters next to every dungeon, so you can see at a glance which alt is ready for what.
+* Click any cell to open that dungeon as that character.
+* Each character is remembered when you log in on them.
+* Hide characters you don't care about, or forget them entirely.
+
+**The Party tab**
+
+![image](https://cdn.jsdelivr.net/gh/kk-on-gh/WorthPreparing-Media@master/Screenshots/party.png)
+
+* See where your whole group stands, quest by quest, if they run Worth Preparing too.
+* Sharing is off until you turn it on, and it only goes to the group you're in. Nothing is posted in any chat channel.
+* A Share button hands out every quest in your log that someone in the group needs, one at a time.
+* In a raid, it shows your subgroup by default, or the whole raid if you'd rather.
+
+**Everything else**
+
+* `/wprep check` prints in chat where you stand for the dungeons around your level. Add a name or short name (`/wprep check bfd`) for one dungeon in detail.
+* An optional reminder when you zone into a dungeon you're missing quests for. Only you see it.
+* Three looks to choose from: Default, Dark, and EllesmereUI (if you use it), plus font, opacity, and scale settings.
+* A minimap button and a guided tour, offered the first time you open it and any time from the About tab.
+* `/wprep debug` builds a report you can copy and paste into a bug report, so I can figure out what went wrong (it contains character names).
+
+![image](https://cdn.jsdelivr.net/gh/kk-on-gh/WorthPreparing-Media@master/Screenshots/options.png)
+
+## What you need
+
+* **Required:** DungeonJournal by Exehn. Worth Preparing reads its quest data while you play, so make sure it's installed and up to date.
+* **Optional:** Shortest Path Forever or TomTom for better directions, and EllesmereUI for the matching theme.
+
+## A few words
+
+Worth Preparing is brand new, so there will be rough edges. If a quest shows up wrong, a direction points somewhere silly, or you've got an idea, please tell me. Bug reports, suggestions, and pull requests are all welcome.
+
+Huge thanks to Exehn: all of the quest knowledge here comes from DungeonJournal, and none of this would work without it. The idea here was heavily inspired by Dungeon Quest Prep.
+
+AI assistance helped me build this. I know a lot of people are tired of AI-made addons, and I get it. Every part of this one was designed, played with, and reworked by me, a person who needed it badly, until it was simple enough that even I couldn't mess it up. Hope it helps you too.

@@ -1,0 +1,756 @@
+local ns = WorthPreparing
+
+-- Read-only bridge to ForeverDungeonJournal. FDJ's namespace isn't a public API, so every
+-- call is guarded and has a plain fallback.
+local J = {}
+ns.Journal = J
+
+local function fdj()
+	local t = _G.ForeverDungeonJournal_NS
+	return type(t) == "table" and type(t.DB) == "table" and t or nil
+end
+
+function J.Available()
+	return fdj() ~= nil
+end
+
+function J.Version()
+	local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+	return get and get("ForeverDungeonJournal", "Version") or nil
+end
+
+-- FDJ.<name>(...), or nil when it's missing or errors
+local function call(name, ...)
+	local t = fdj()
+	local fn = t and t[name]
+	if type(fn) ~= "function" then
+		return nil, false
+	end
+	local ok, a, b = pcall(fn, ...)
+	if not ok then
+		return nil, false
+	end
+	return a, true, b
+end
+
+local function table_(name)
+	local t = fdj()
+	return t and type(t[name]) == "table" and t[name] or {}
+end
+
+local function parseRange(text)
+	local lo, hi = tostring(text or ""):match("(%d+)%s*%-%s*(%d+)")
+	lo, hi = tonumber(lo), tonumber(hi)
+	if not lo then
+		lo = tonumber(tostring(text or ""):match("(%d+)"))
+		hi = lo
+	end
+	return lo, hi
+end
+
+local cache
+
+-- every real dungeon page, in FDJ's own order
+function J.Dungeons()
+	local t = fdj()
+	if not t then
+		return {}
+	end
+	if cache then
+		return cache
+	end
+	local list, seen = {}, {}
+	local function add(name)
+		local page = t.DB[name]
+		if seen[name] or type(page) ~= "table" or page.questChainPage or type(page.quests) ~= "table" then
+			return
+		end
+		seen[name] = true
+		local lo, hi = parseRange(page.level)
+		list[#list + 1] = {
+			name = name,
+			min = lo or 0,
+			max = hi or lo or 0,
+			levelText = page.level,
+			location = page.location,
+			description = page.description,
+			icon = page.icon,
+			page = page,
+		}
+	end
+	for _, name in ipairs(table_("ORDER")) do
+		add(name)
+	end
+	local extra = {}
+	for name in pairs(t.DB) do
+		if not seen[name] then
+			extra[#extra + 1] = name
+		end
+	end
+	table.sort(extra)
+	for _, name in ipairs(extra) do
+		add(name)
+	end
+	cache = list
+	return list
+end
+
+function J.Find(name)
+	for _, dungeon in ipairs(J.Dungeons()) do
+		if dungeon.name == name then
+			return dungeon
+		end
+	end
+end
+
+function J.StepDetails(id)
+	return table_("QUEST_PREREQ_DETAILS")[id] or {}
+end
+
+function J.ChainOf(id)
+	local chain, found = call("PrereqChainOf", id)
+	if found then
+		return chain
+	end
+	return table_("QUEST_PREREQ_CHAINS")[id]
+end
+
+function J.ChainPrereqEnd(quest, chain)
+	local last, found = call("ChainPrereqEnd", quest, chain)
+	if found and type(last) == "number" then
+		return last
+	end
+	for i, step in ipairs(chain) do
+		if type(step) == "table" and step.id == quest.id then
+			return i - 1
+		end
+	end
+	return #chain
+end
+
+local function logIndex(id)
+	if C_QuestLog and C_QuestLog.GetLogIndexForQuestID then
+		local ok, index = pcall(C_QuestLog.GetLogIndexForQuestID, id)
+		return ok and type(index) == "number" and index > 0
+	end
+	return false
+end
+
+-- a saved character to answer for instead of the one logged in (Core/Characters.lua snapshot)
+local ctx
+
+function J.SetCharacter(snapshot)
+	ctx = snapshot
+end
+
+function J.Character()
+	return ctx
+end
+
+function J.TurnedIn(id)
+	if ctx then
+		return ctx.completed[id] == true
+	end
+	local done, found = call("QuestTurnedIn", id)
+	if found then
+		return done == true
+	end
+	if C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
+		local ok, value = pcall(C_QuestLog.IsQuestFlaggedCompleted, id)
+		return ok and value == true
+	end
+	return false
+end
+
+function J.InLog(id)
+	if ctx then
+		return ctx.log[id] ~= nil
+	end
+	local inLog, found = call("IsQuestInLog", id)
+	if found then
+		return inLog == true
+	end
+	return logIndex(id)
+end
+
+function J.Finished(id)
+	if ctx then
+		return ctx.log[id] == true
+	end
+	local done, found = call("IsQuestFinished", id)
+	if found then
+		return done == true
+	end
+	if C_QuestLog and C_QuestLog.IsComplete and logIndex(id) then
+		local ok, value = pcall(C_QuestLog.IsComplete, id)
+		return ok and value == true
+	end
+	return false
+end
+
+-- a chain step that's one of several alternatives: the last of them (else i itself)
+function J.ChoiceEnd(chain, i)
+	local _, found, last = call("ChainInChoice", chain, i)
+	if found and type(last) == "number" and last > i then
+		return last
+	end
+	return i
+end
+
+function J.NextChainStep(quest)
+	if not ctx then
+		local step, found = call("NextChainStep", quest)
+		if found then
+			return step
+		end
+	end
+	local chain = J.ChainOf(quest.id)
+	if type(chain) ~= "table" then
+		return nil
+	end
+	local last, i = J.ChainPrereqEnd(quest, chain), 1
+	while i <= last do
+		local stop = math.min(J.ChoiceEnd(chain, i), last)
+		local done = false
+		for k = i, stop do
+			local s = chain[k]
+			if type(s) == "table" and s.id and J.TurnedIn(s.id) then
+				done = true
+			end
+		end
+		if not done then
+			return chain[i]
+		end
+		i = stop + 1
+	end
+	return nil
+end
+
+local function classMatches(classOnly, token)
+	if not classOnly then
+		return true
+	end
+	if type(token) ~= "string" then
+		return false
+	end
+	if type(classOnly) == "table" then
+		for _, c in ipairs(classOnly) do
+			if tostring(c):upper() == token:upper() then
+				return true
+			end
+		end
+		return false
+	end
+	return tostring(classOnly):upper() == token:upper()
+end
+
+-- class, profession, faction, race and "not in the game" checks
+function J.CountsForPlayer(quest)
+	local faction = ctx and ctx.faction
+	if not faction then
+		local ok, mine = pcall(UnitFactionGroup, "player")
+		faction = ok and mine or nil
+	end
+	if (quest.faction == "Alliance" or quest.faction == "Horde") and type(faction) == "string" and faction ~= ""
+		and faction ~= quest.faction then
+		return false
+	end
+	if ctx then
+		-- professions aren't in the snapshot: their quests show only for the character logged in
+		if not classMatches(quest.classOnly, ctx.class) or quest.profession or quest.unavailable then
+			return false
+		end
+		if type(quest.unavailableRaces) == "table" and ctx.race and quest.unavailableRaces[ctx.race] then
+			return false
+		end
+		for _, other in ipairs(type(quest.lostIf) == "table" and quest.lostIf or {}) do
+			if ctx.completed[other] and not ctx.completed[quest.id] and ctx.log[quest.id] == nil then
+				return false
+			end
+		end
+		return true
+	end
+	local counts, found = call("QuestCountsForCharacter", quest)
+	if found and not counts then
+		return false
+	end
+	if not found and quest.classOnly then
+		local _, token = UnitClass("player")
+		if not classMatches(quest.classOnly, token) then
+			return false
+		end
+	end
+	if call("IsQuestUnavailable", quest) or call("IsQuestLost", quest) then
+		return false
+	end
+	return true
+end
+
+-- every quest the dungeons need, chains included: what a character snapshot keeps
+local allIDs
+
+function J.AllQuestIDs()
+	if allIDs then
+		return allIDs
+	end
+	local ids, seen = {}, {}
+	local function add(id)
+		if type(id) == "number" and id > 0 and not seen[id] then
+			seen[id] = true
+			ids[#ids + 1] = id
+		end
+	end
+	for _, dungeon in ipairs(J.Dungeons()) do
+		for _, quest in ipairs(dungeon.page.quests or {}) do
+			if type(quest) == "table" and quest.id then
+				add(quest.id)
+				for _, step in ipairs(J.ChainOf(quest.id) or {}) do
+					if type(step) == "table" then
+						add(step.id)
+					end
+				end
+				for _, other in ipairs(type(quest.lostIf) == "table" and quest.lostIf or {}) do
+					add(other)
+				end
+			end
+		end
+	end
+	if #ids > 0 then
+		allIDs = ids
+	end
+	return ids
+end
+
+local function titleCase(word)
+	word = tostring(word or ""):lower()
+	return word:sub(1, 1):upper() .. word:sub(2)
+end
+
+-- why a quest isn't for this character (the one logged in, or the saved one J answers for)
+function J.WhyNot(quest)
+	local faction = ctx and ctx.faction
+	if not ctx then
+		local ok, mine = pcall(UnitFactionGroup, "player")
+		faction = ok and mine or nil
+	end
+	if (quest.faction == "Alliance" or quest.faction == "Horde") and faction and faction ~= quest.faction then
+		return quest.faction .. " only"
+	end
+	local token = ctx and ctx.class or select(2, UnitClass("player"))
+	if quest.classOnly and not classMatches(quest.classOnly, token) then
+		local class = type(quest.classOnly) == "table" and quest.classOnly[1] or quest.classOnly
+		local name = LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[tostring(class):upper()] or titleCase(class)
+		return name .. " quest"
+	end
+	if quest.unavailable and not J.TurnedIn(quest.id) then
+		return "Not in the game right now"
+	end
+	local race, raceName = ctx and ctx.race, ctx and ctx.raceName
+	if not ctx then
+		local ok, name, file = pcall(UnitRace, "player")
+		race, raceName = ok and file or nil, ok and name or nil
+	end
+	if type(quest.unavailableRaces) == "table" and race and quest.unavailableRaces[race] then
+		return "Not available to " .. (raceName or race)
+	end
+	if quest.profession then
+		local needs = "Needs " .. titleCase(quest.profession)
+		if ctx then
+			return needs .. " (only checked for the character you're playing)"
+		end
+		return needs
+	end
+	for _, other in ipairs(type(quest.lostIf) == "table" and quest.lostIf or {}) do
+		if J.TurnedIn(other) then
+			return "Locked out by a quest you did"
+		end
+	end
+	return "Not for this character"
+end
+
+function J.IsRepeatable(quest)
+	if quest.repeatable then
+		return true
+	end
+	return call("IsRepeatableQuest", quest) == true
+end
+
+local function pickupInside(details, dungeonName)
+	if details.startsInDungeon then
+		return true
+	end
+	local inside, found = call("StartsInsideDungeon", details.pickup)
+	if inside then
+		return true
+	end
+	if not found and type(details.pickup) == "string" and details.pickup:lower():find("inside ", 1, true) then
+		return true
+	end
+	local drops, foundDrops = call("StartItemDropsIn", details, dungeonName)
+	if foundDrops then
+		return drops == true
+	end
+	-- an item whose drop names the dungeon (not its entrance), or that one of its bosses drops
+	local source = type(details.startItem) == "table" and type(details.startItem[4]) == "string" and details.startItem[4]:lower()
+	if source and not (source:find("outside", 1, true) or source:find("near ", 1, true) or source:find("entrance", 1, true)) then
+		local base = (dungeonName:match("^(.-):") or dungeonName):lower():gsub("^the ", "")
+		if source:find(base, 1, true) then
+			return true
+		end
+	end
+	local item = type(details.startItem) == "table" and tonumber(details.startItem[1])
+	local dungeon = item and J.Find(dungeonName)
+	for _, boss in ipairs(dungeon and dungeon.page.bosses or {}) do
+		for _, loot in ipairs(type(boss) == "table" and boss.loot or {}) do
+			if type(loot) == "table" and tonumber(loot[1]) == item then
+				return true
+			end
+		end
+	end
+	return false
+end
+J.PickupInside = pickupInside
+
+function J.ObjectiveInside(details, dungeonName)
+	if details.objectiveInDungeon ~= nil then
+		return details.objectiveInDungeon == true
+	end
+	local inside, found = call("ObjectiveInsideDungeon", details, dungeonName)
+	if found then
+		return inside == true
+	end
+	local name = (dungeonName:match("^(.-):") or dungeonName):lower():gsub("^the ", "")
+	local texts = { details.objective, details.turnin }
+	for _, item in ipairs(type(details.requiredItems) == "table" and details.requiredItems or {}) do
+		texts[#texts + 1] = type(item) == "table" and item[4] or nil
+	end
+	for _, text in pairs(texts) do
+		text = type(text) == "string" and text:lower() or ""
+		if text:find(name, 1, true) and (text:find("inside", 1, true) or text:find("within", 1, true)
+			or not (text:find("outside", 1, true) or text:find("near ", 1, true) or text:find("entrance", 1, true))) then
+			return true
+		end
+	end
+	return false
+end
+
+local EM_DASH = "\226\128\148"
+
+local function spot(t, kind)
+	if type(t) == "table" and tonumber(t.mapID) and tonumber(t.x) and tonumber(t.y) then
+		local label = type(t.label) == "string" and t.label:gsub("%s*" .. EM_DASH .. "%s*", ", ") or nil
+		return { mapID = t.mapID, x = t.x, y = t.y, label = label, detail = t.detail, kind = kind }
+	end
+end
+
+local npcIndex
+
+local function npcKey(loc)
+	if type(loc) ~= "table" or not loc.mapID then
+		return nil
+	end
+	local raw = loc.targetName or (type(loc.label) == "string" and loc.label:match("^(.-)%s+" .. EM_DASH)) or nil
+	if type(raw) ~= "string" then
+		return nil
+	end
+	local name = raw:gsub("^%s+", ""):gsub("%s+$", ""):lower()
+	return name ~= "" and name or nil
+end
+
+-- every NPC spot FDJ knows, by lowercased name
+local function npcSpots()
+	if npcIndex then
+		return npcIndex
+	end
+	npcIndex = {}
+	local function add(loc)
+		local key = npcKey(loc)
+		if key and not npcIndex[key] then
+			npcIndex[key] = loc
+		end
+	end
+	for _, loc in ipairs(table_("TURNIN_SPOTS")) do
+		add(loc)
+	end
+	for _, loc in pairs(table_("QUEST_START_MAPS")) do
+		add(loc)
+	end
+	for _, details in pairs(table_("QUEST_PREREQ_DETAILS")) do
+		if type(details) == "table" then
+			add(details.map)
+			add(details.startMap)
+			add(details.turninMap)
+		end
+	end
+	for _, dungeon in ipairs(J.Dungeons()) do
+		for _, quest in ipairs(dungeon.page.quests or {}) do
+			if type(quest) == "table" then
+				add(quest.startMap)
+				add(quest.turninMap)
+			end
+		end
+	end
+	return npcIndex
+end
+
+-- "Bashana Runetotem, Elder Rise, Thunder Bluff" -> her spot, if any page knows it
+local function spotByName(text, kind)
+	if type(text) ~= "string" then
+		return nil
+	end
+	local name = text:match("^([^,(]+)")
+	name = name and name:gsub("^%s+", ""):gsub("%s+$", ""):lower()
+	if not name or name == "" or name:find("inside", 1, true) then
+		return nil
+	end
+	local spots = npcSpots()
+	if spots[name] then
+		return spot(spots[name], kind)
+	end
+	local hit, count = nil, 0
+	for key, loc in pairs(spots) do
+		if (#key > #name and key:sub(-(#name + 1)) == " " .. name) or (#name > #key and name:sub(-(#key + 1)) == " " .. key) then
+			hit, count = loc, count + 1
+		end
+	end
+	return count == 1 and spot(hit, kind) or nil
+end
+
+-- where a quest (or chain step) is picked up: {mapID, x, y (0-1), label}
+function J.StartSpot(id, details)
+	details = details or {}
+	local found = spot(details.startMap, "pickup") or spot(details.map, "pickup") or spot(table_("QUEST_START_MAPS")[id], "pickup")
+	if found then
+		return found
+	end
+	if details.id then
+		local mapped = spot((call("PickUpOnMapSpot", details)), "pickup")
+		if mapped then
+			return mapped
+		end
+	end
+	if not details.startItem then
+		return spotByName(details.pickup, "pickup")
+	end
+end
+
+function J.TurnInSpot(details, id)
+	return spot(details.turninMap, "turnin")
+		or spot((call("TurnInSpotFor", { id = id or details.id, turnin = details.turnin, turninMap = details.turninMap })), "turnin")
+		or spotByName(details.turnin, "turnin")
+end
+
+function J.TurnInInside(details, dungeonName)
+	local inside, found = call("TurnInInsideDungeon", details.turnin, dungeonName)
+	if found then
+		return inside == true
+	end
+	local text = type(details.turnin) == "string" and details.turnin:lower() or ""
+	return text:find("inside", 1, true) ~= nil and not text:find("outside", 1, true)
+end
+
+function J.ObjectiveSpot(details)
+	return spot(details.objectiveMap, "objective")
+end
+
+-- the logged-in character's objectives for a quest in the log: { { text, finished, have, need } }
+local function objectives(questID)
+	if not (C_QuestLog and C_QuestLog.GetQuestObjectives) then
+		return {}
+	end
+	local ok, list = pcall(C_QuestLog.GetQuestObjectives, questID)
+	return ok and type(list) == "table" and list or {}
+end
+
+local function itemCount(itemID)
+	local get = (C_Item and C_Item.GetItemCount) or GetItemCount
+	if not get then
+		return 0
+	end
+	local ok, n = pcall(get, itemID)
+	return ok and tonumber(n) or 0
+end
+
+local function objectiveFor(list, name)
+	for _, o in ipairs(list) do
+		if type(o.text) == "string" and name and o.text:find(name, 1, true) then
+			return o
+		end
+	end
+end
+
+-- Where each part of a chain step's work happens, as FDJ knows it: { { key, name, spot, done, have, need } }.
+-- Its per-objective goals (item, count, spot) first, else required items with a drop spot, else a list of
+-- spots to visit; nil when it has none of these.
+function J.StepGoals(questID, details)
+	details = details or J.StepDetails(questID)
+	local list = objectives(questID)
+	local goals = {}
+	local function itemGoal(i, itemID, name, need, where)
+		local o = objectiveFor(list, name)
+		local have = o and tonumber(o.numFulfilled) or itemCount(itemID)
+		need = (o and tonumber(o.numRequired)) or tonumber(need) or 1
+		local done = (o and o.finished) or have >= need
+		goals[#goals + 1] = { key = questID .. ":" .. i, name = name, spot = spot(where, "objective"), done = done == true,
+			have = math.min(have, need), need = need }
+	end
+	if type(details.routeGoals) == "table" and details.routeGoals[1] then
+		local names = {}
+		for _, item in ipairs(type(details.requiredItems) == "table" and details.requiredItems or {}) do
+			if type(item) == "table" and item[1] then
+				names[item[1]] = item[2]
+			end
+		end
+		for i, goal in ipairs(details.routeGoals) do
+			if type(goal) == "table" and goal[1] then
+				local name = names[goal[1]] or (C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(goal[1])) or ("Item " .. goal[1])
+				itemGoal(i, goal[1], name, goal[2], goal.spot)
+			end
+		end
+	elseif type(details.requiredItems) == "table" then
+		for i, item in ipairs(details.requiredItems) do
+			if type(item) == "table" and item[1] and type(item.map) == "table" then
+				itemGoal(i, item[1], item[2], nil, item.map)
+			end
+		end
+	end
+	if not goals[1] and type(details.objectiveSpots) == "table" then
+		-- spots to visit: the game's objectives in the same order tick them off, else the whole step does
+		local count = 0
+		for _ in ipairs(details.objectiveSpots) do
+			count = count + 1
+		end
+		local finished = J.Finished(questID)
+		for i, where in ipairs(details.objectiveSpots) do
+			local o = #list == count and list[i] or nil
+			goals[#goals + 1] = { key = questID .. ":s" .. i, name = type(where) == "table" and where.label or ("Spot " .. i),
+				spot = spot(where, "objective"), done = (o and o.finished == true) or finished }
+		end
+	end
+	return goals[1] and goals or nil
+end
+
+function J.EntranceSpot(dungeon)
+	return spot(dungeon.page.entrance, "entrance")
+end
+
+-- can this quest be shared at all (FDJ's audited list, else the game's own answer)
+function J.IsShareable(id)
+	local ok, found = call("IsQuestShareable", id)
+	if found then
+		return ok == true
+	end
+	if C_QuestLog and C_QuestLog.IsPushableQuest then
+		local okPush, pushable = pcall(C_QuestLog.IsPushableQuest, id)
+		return okPush and pushable == true
+	end
+	return false
+end
+
+-- shares a quest in your log with your group, as the quest log's Share button does
+function J.ShareQuest(id)
+	local _, found = call("ShareQuestByID", id)
+	if found then
+		return
+	end
+	if C_QuestLog and C_QuestLog.SetSelectedQuest then
+		pcall(C_QuestLog.SetSelectedQuest, id)
+	end
+	if QuestLogPushQuest then
+		pcall(QuestLogPushQuest)
+	end
+end
+
+-- opens FDJ on the quest, or on a chain step of it
+function J.OpenQuest(dungeonName, questID, stepID)
+	local frame = _G.ForeverDungeonJournalFrame
+	if frame and not frame:IsShown() then
+		frame:Show()
+	end
+	if stepID then
+		local _, found = call("OpenQuestChainStep", dungeonName, questID, stepID)
+		if found then
+			return true
+		end
+	end
+	local _, found = call("OpenQuestPage", dungeonName, questID)
+	return found
+end
+
+local function squash(text)
+	return (tostring(text or ""):lower():gsub("[^%w]", ""))
+end
+
+-- "bfd", "smgy", "Blackfathom", "zul farrak" -> a dungeon: FDJ's short names, then names
+function J.FindDungeon(query)
+	local q = squash(query)
+	if q == "" then
+		return nil
+	end
+	local list = J.Dungeons()
+	for _, dungeon in ipairs(list) do
+		if squash(dungeon.name) == q then
+			return dungeon
+		end
+	end
+	for name, aliases in pairs(table_("DUNGEON_SEARCH_ALIASES")) do
+		for _, alias in ipairs(type(aliases) == "table" and aliases or {}) do
+			if squash(alias) == q then
+				local dungeon = J.Find(name)
+				if dungeon then
+					return dungeon
+				end
+			end
+		end
+	end
+	for _, dungeon in ipairs(list) do
+		local name = squash(dungeon.name)
+		if name:sub(1, #q) == q or squash(dungeon.name:gsub("^The ", "")):sub(1, #q) == q then
+			return dungeon
+		end
+	end
+	for _, dungeon in ipairs(list) do
+		if squash(dungeon.name):find(q, 1, true) then
+			return dungeon
+		end
+	end
+end
+
+-- a search box query: the dungeon's name, one of FDJ's short names for it, or one of its quests
+function J.MatchesQuery(dungeon, query)
+	local q = squash(query)
+	if q == "" then
+		return true
+	end
+	if squash(dungeon.name):find(q, 1, true) then
+		return true
+	end
+	for _, alias in ipairs(table_("DUNGEON_SEARCH_ALIASES")[dungeon.name] or {}) do
+		if squash(alias):sub(1, #q) == q then
+			return true
+		end
+	end
+	for _, quest in ipairs(dungeon.page.quests or {}) do
+		if type(quest) == "table" and squash(quest.name):find(q, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+-- the dungeons the current instance may be: FDJ splits wings into pages ("Scarlet Monastery: Library")
+function J.DungeonsForInstance()
+	local ok, name, instanceType = pcall(GetInstanceInfo)
+	if not ok or instanceType ~= "party" or type(name) ~= "string" then
+		return {}
+	end
+	local matches, lower = {}, name:lower()
+	for _, dungeon in ipairs(J.Dungeons()) do
+		local full = dungeon.name:lower()
+		local base = full:match("^(.-):") or full
+		if full == lower or base == lower or base:gsub("^the ", "") == lower:gsub("^the ", "") then
+			matches[#matches + 1] = dungeon
+		end
+	end
+	return matches, name
+end
