@@ -6,7 +6,7 @@ local J = ns.Journal
 local G = {}
 ns.Guide = G
 
-local active -- dungeon name
+local active -- dungeon name, also saved per character so it survives a reload or logout
 local paused -- inside the guided dungeon
 local plan -- { stops = ordered, finish = stop?, keys = set, total, refined, token }
 local token = 0
@@ -27,6 +27,9 @@ local function stepTitle(questName, step)
 end
 
 local function rowTitle(row)
+	if row.state == "after" and row.afterTitle then
+		return row.afterTitle
+	end
 	if row.state == "turnin" then
 		return "Turn in " .. (row.step and stepName(row.step) or row.name)
 	end
@@ -74,11 +77,21 @@ local function buildStops(dungeon)
 		return stop.key
 	end
 
-	if result.verdict == "turnin" then
+	-- after the run: turn-ins, and the next step of each chain that carries on outside
+	if result.verdict == "turnin" or result.verdict == "after" then
 		for _, row in ipairs(result.rows) do
 			if row.state == "turnin" and row.target then
 				add({ key = "t" .. row.quest.id, spot = row.target, title = rowTitle(row), row = row,
 					questID = row.step and row.step.id or row.quest.id })
+			elseif row.state == "after" then
+				local spot = row.target
+				if not spot and row.questWaypoint then
+					spot = J.QuestPOI(row.questWaypoint, row.poiMaps)
+				end
+				if spot then
+					add({ key = "a" .. tostring(row.afterID) .. ":" .. (row.target and (row.target.kind or "spot") or "poi"),
+						spot = spot, title = rowTitle(row), row = row, questID = row.afterID })
+				end
 			end
 		end
 		return stops, nil, result
@@ -255,12 +268,13 @@ function G.Update()
 		plan = nil
 		ns.Route.CancelFetch()
 		ns.Waypoints.Clear()
-		if result.verdict == "missing" or result.verdict == "turnin" then
+		if result.verdict == "missing" or result.verdict == "turnin" or result.verdict == "after" then
 			ns.Print(active .. ": the quests left have no known location. See the list for where they are.")
 		else
 			ns.Print(active .. ": nothing left to do. Guide finished.")
 		end
 		active = nil
+		remember(nil)
 		ns.RefreshAll()
 		return
 	end
@@ -295,13 +309,45 @@ function G.Update()
 	replan(dungeon, stops, finish, previousFirst)
 end
 
+-- WorthPreparingDB.guides[character key] = the dungeon being guided to
+local function remember(name)
+	local key = ns.Characters.CurrentKey()
+	if key and ns.db then
+		ns.db.guides = ns.db.guides or {}
+		ns.db.guides[key] = name
+	end
+end
+
+function G.Saved()
+	local key = ns.Characters.CurrentKey()
+	return key and ns.db and ns.db.guides and ns.db.guides[key] or nil
+end
+
+-- after login, once the quest log has loaded: carry on with the guide you had going
+function G.ResumeSaved()
+	local name = G.Saved()
+	if active or not name then
+		return
+	end
+	local dungeon = J.Find(name)
+	if not dungeon then
+		remember(nil)
+		return
+	end
+	ns.Debug.Log("guide", "resumed " .. name .. " after login")
+	ns.Print("Guide Me picked up where you left off: " .. name .. ". Stop Guide on its page ends it.")
+	G.Start(dungeon)
+end
+
 function G.Start(dungeon)
+	remember(dungeon.name)
 	active, paused, plan = dungeon.name, false, nil
 	G.Update()
 	ns.RefreshAll()
 end
 
 function G.Stop()
+	remember(nil)
 	active, paused, plan = nil, false, nil
 	ns.Route.CancelFetch()
 	ns.Waypoints.Clear()
@@ -342,6 +388,23 @@ end
 
 -- a single quest's spot, outside guide mode
 function G.GoTo(row)
+	-- no coordinates in the journal: ask the game where this quest's objective is
+	if not row.target and row.questWaypoint then
+		local poi = J.QuestPOI(row.questWaypoint, row.poiMaps)
+		if poi then
+			poi.label = J.QuestName(row.questWaypoint)
+			if not ns.Waypoints.Set(poi, rowTitle(row)) then
+				ns.Waypoints.OpenMap(poi)
+			end
+			return
+		end
+		if C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID and pcall(C_SuperTrack.SetSuperTrackedQuestID, row.questWaypoint) then
+			ns.Print("No map spot for " .. J.QuestName(row.questWaypoint) .. " in the journal, so the game's quest tracker is pointing at it instead.")
+		else
+			ns.Print("No map spot for " .. J.QuestName(row.questWaypoint) .. " yet. Its objective: check the quest in your log.")
+		end
+		return
+	end
 	if not row.target then
 		return
 	end

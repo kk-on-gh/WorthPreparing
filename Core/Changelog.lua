@@ -3,6 +3,27 @@ local ns = WorthPreparing
 -- mirrors CHANGELOG.md, newest first. the game can't read that file
 ns.CHANGELOG = {
 	{
+		version = "0.1.1", date = "2026-11-26", shipped = true,
+		sections = {
+			{ heading = "Added", items = {
+				"Ask for quests: on the Party tab, \"Ask <name>\" asks whoever in your group has the most quests you're missing to share them. They get a small popup once they're out of combat and out of the dungeon; one click shares them all. Needs this version on both sides.",
+				"After the run: quest chains that carry on outside the dungeon get their own heading, with the next step, where it is and a Go button, and Guide Me walks you through them. A dungeon with only that left says \"Continued\".",
+				"\"Finished dungeons\" in the Dungeons tab's dropdown.",
+				"Guide Me carries on after a /reload or logging out, until you stop it or it's done.",
+			}},
+			{ heading = "Changed", items = {
+				"\"Ready\" now means every quest. Holding everything but a quest you're too low for says \"1 too low\", and the header names the level.",
+				"Party tab: a chain step someone has shows \"Step in log\" or \"Turn in step\" instead of \"Chain\"; hover it to see what it opens next. Hover a Share button to see what it shares and with whom.",
+				"Party tab: quests that aren't for someone say \"Not yours\" or \"Not theirs\", with the reason on hover.",
+				"A Dungeons tab filter or search that matches nothing now says so and closes the open dungeon, instead of leaving it there looking like a match.",
+			}},
+			{ heading = "Fixed", items = {
+				"Someone who already shared their quests could stay missing from the Party tab after joining your group.",
+				"The coloured dot in front of a dungeon's verdict was missing with the EllesmereUI theme.",
+			}},
+		},
+	},
+	{
 		version = "0.1", date = "2026-11-26", shipped = true,
 		intro = {
 			"The first version. Pick a dungeon and get one clear answer: are you ready to go in?",

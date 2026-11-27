@@ -8,6 +8,9 @@ local Comms = WorthComms
 --   D  changes since the last message, with a sequence number; a gap asks for a full one again
 --   Q  "please whisper me your snapshot": sent when you join a group (or reload in one)
 --   O  stopped sharing
+--   R  share request, whispered to one member; A their answer (see Share requests below)
+-- F and D end with fields 0.1 clients don't read: "R" (handles requests) and which logged quests
+-- the game lets them share.
 -- Members are evaluated with the same rules as the Roster, against this client's quest data.
 local P = {}
 ns.Party = P
@@ -16,7 +19,8 @@ local MODULE = "WP"
 local VERSION = "1"
 local CHANGE_DELAY = 0.4
 
-local members = {} -- session -> { session, sender, guid, name, surname, snapshot, seq, at }
+local members = {} -- session -> { session, sender, guid, name, surname, snapshot, seq, at, canAsk }
+local asks, requests = {}, {} -- share requests we sent (by member session), and ones sent to us
 local demo -- /wprep demo party|raid: pretend group members, this session only
 local sent -- what the group last heard from us: { seq, level, completed = set, log = map }
 local wasGrouped = false
@@ -65,7 +69,7 @@ local function snapshotFrom(m, info)
 		key = "party:" .. (m.guid ~= "" and m.guid or m.session), guid = m.guid, name = m.name, surname = m.surname,
 		class = info.class, race = info.race, raceName = info.raceName, faction = info.faction,
 		level = tonumber(info.level) or 1, updated = time(), completed = info.completed, log = info.log,
-		party = true,
+		shareable = info.shareable or {}, party = true,
 	}
 end
 
@@ -76,11 +80,23 @@ end
 
 -- Sending
 
+-- the ones the game lets you share; only meaningful for your own log
+local function shareableOf(ids)
+	local set = {}
+	for id in pairs(ids) do
+		if J.IsShareable(id) then
+			set[id] = true
+		end
+	end
+	return set
+end
+
 local function fullPayload(live)
 	local fields = {
 		VERSION, live.guid or "", live.name, live.surname or "", live.class, live.race, live.raceName or "",
 		live.faction, live.level, J.Version() or "", sent.seq,
 		encodeIDs(live.completed), encodeIDs(live.log, function(id) return live.log[id] end),
+		"R", encodeIDs(shareableOf(live.log)),
 	}
 	for i, value in ipairs(fields) do
 		fields[i] = field(value)
@@ -173,7 +189,7 @@ local function sendChanges()
 	remember(live, seq)
 	Comms.Send(MODULE, "D", table.concat({
 		VERSION, field(live.guid), seq, live.level, encodeIDs(added), encodeIDs(removed),
-		encodeIDs(logSet, function(id) return logSet[id] end), encodeIDs(logGone),
+		encodeIDs(logSet, function(id) return logSet[id] end), encodeIDs(logGone), encodeIDs(shareableOf(logSet)),
 	}, ";"))
 end
 
@@ -213,6 +229,7 @@ function handlers.F(payload, sender, session)
 	local m = memberFor(session, sender)
 	m.guid, m.name, m.surname = f[2] or "", f[3] or "?", f[4] ~= "" and f[4] or nil
 	m.fdj, m.seq = f[10], tonumber(f[11]) or 0
+	m.canAsk = (f[14] or ""):find("R", 1, true) ~= nil
 	-- a reload starts a new session: drop the old one
 	for other, old in pairs(members) do
 		if other ~= session and m.guid ~= "" and old.guid == m.guid then
@@ -221,7 +238,7 @@ function handlers.F(payload, sender, session)
 	end
 	m.snapshot = snapshotFrom(m, {
 		class = f[5], race = f[6], raceName = f[7], faction = f[8], level = f[9],
-		completed = decodeIDs(f[12]), log = decodeIDs(f[13], true),
+		completed = decodeIDs(f[12]), log = decodeIDs(f[13], true), shareable = decodeIDs(f[15]),
 	})
 	ns.Debug.Log("party", "full snapshot from " .. tostring(m.name) .. " (seq " .. tostring(m.seq) .. ", FDJ " .. tostring(m.fdj) .. ")")
 	changed()
@@ -257,6 +274,10 @@ function handlers.D(payload, sender, session)
 	end
 	for id in pairs(decodeIDs(f[8])) do
 		snap.log[id] = nil
+		snap.shareable[id] = nil
+	end
+	for id in pairs(decodeIDs(f[9])) do
+		snap.shareable[id] = true
 	end
 	snap.updated = time()
 	changed()
@@ -356,17 +377,46 @@ local function matches(m, u)
 	return m.name == u.name and (m.surname == nil or u.surname == nil or u.surname == "" or m.surname == u.surname)
 end
 
+-- a member's first message can land before our roster knows them, so nobody is dropped on the
+-- first mismatch: only after MISSING_GRACE seconds of not matching anyone online
+local MISSING_GRACE, JOIN_RETRY = 20, 4
+
+local function rejoinRetry()
+	if not (Comms.InGroup() and wasGrouped) then
+		return
+	end
+	local silent = P.Silent()
+	if #silent > 0 then
+		ns.Debug.Log("party", #silent .. " still silent " .. JOIN_RETRY .. " s after joining: asked again")
+		Comms.Send(MODULE, "Q", VERSION)
+		sent = nil
+		sendFull()
+	end
+end
+
 function P.GroupChanged()
 	if demo then
 		return
 	end
 	local grouped = Comms.InGroup()
+	local now = GetTime()
 	if not grouped then
-		if next(members) then
-			members = {}
+		-- keep anyone heard from just now: their message may have beaten our roster update
+		local dropped = false
+		for session, m in pairs(members) do
+			if not (m.at and now - m.at < 10) then
+				members[session], dropped = nil, true
+			end
+		end
+		if dropped then
 			changed()
 		end
-		sent, wasGrouped = nil, false
+		if wasGrouped then
+			sent, wasGrouped = nil, false
+			if P.ClearRequests then
+				P.ClearRequests()
+			end
+		end
 		return
 	end
 	if not wasGrouped then
@@ -374,6 +424,8 @@ function P.GroupChanged()
 		sent = nil
 		Comms.Send(MODULE, "Q", VERSION)
 		sendFull()
+		-- the first messages in a brand new group can be lost: once more for anyone still silent
+		C_Timer.After(JOIN_RETRY, function() pcall(rejoinRetry) end)
 	end
 	-- leavers, and anyone gone offline: they send a fresh snapshot when they log back in
 	local units, dropped = P.GroupUnits(), false
@@ -385,8 +437,13 @@ function P.GroupChanged()
 				break
 			end
 		end
-		if not still then
-			members[session], dropped = nil, true
+		if still then
+			m.missingSince = nil
+		else
+			m.missingSince = m.missingSince or now
+			if now - m.missingSince > MISSING_GRACE then
+				members[session], dropped = nil, true
+			end
 		end
 	end
 	if dropped then
@@ -686,6 +743,309 @@ function P.MemberTook(m, id)
 	end
 end
 
+-- Share requests
+-- Ask the member holding the most quests you're missing (the exact step you need, and only ones the
+-- game lets them share) to share them with you. R is whispered to them alone. Their client holds it
+-- until they're out of combat, out of instances and not sharing anything else, shows a small popup,
+-- and answers with A: H held, W on screen, S sharing, X no (with a reason).
+
+local ASK_REPLY_WAIT, ASK_COOLDOWN, ASK_SHARING_WAIT, HELD_MAX, POPUP_SECONDS = 15, 60, 90, 25 * 60, 60
+local ASK_STATES = { H = "held", W = "shown", S = "sharing", X = "no" }
+local showing -- the request on screen
+local demoAnswer -- set by the demo below
+
+local function shortName(sender)
+	return (tostring(sender or ""):gsub("%-.*$", ""))
+end
+
+local function askActive(a)
+	return a ~= nil and a.state ~= "no"
+end
+
+local function sweepAsks()
+	local now, any = GetTime(), false
+	for session, a in pairs(asks) do
+		local age = now - a.at
+		if not members[session] then
+			asks[session], any = nil, true
+		elseif a.state == "sent" and age > ASK_REPLY_WAIT then
+			a.state, a.at, a.reason, any = "no", now, "didn't answer", true
+		elseif (a.state == "sharing" and age > ASK_SHARING_WAIT) or (a.state == "no" and age > ASK_COOLDOWN)
+			or ((a.state == "held" or a.state == "shown") and age > HELD_MAX) then
+			asks[session], any = nil, true
+		end
+	end
+	return any
+end
+
+-- who to ask in a dungeon, from your own rows: { { member, ids } }, most quests first.
+-- Leaves out quests an open request already covers, and anyone asked in the last minute.
+function P.AskCandidates(rows)
+	sweepAsks()
+	local covered = {}
+	for _, a in pairs(asks) do
+		if askActive(a) then
+			for id in pairs(a.ids) do
+				covered[id] = true
+			end
+		end
+	end
+	local need = {}
+	for _, row in ipairs(rows or {}) do
+		if row.state == "missing" or row.state == "inside" then
+			local id = row.step and row.step.id or row.quest.id
+			if not J.InLog(id) and not covered[id] then
+				need[#need + 1] = id
+			end
+		end
+	end
+	local list = {}
+	if #need == 0 then
+		return list
+	end
+	for _, entry in ipairs(P.Members()) do
+		local m = entry.member
+		local snap = m.snapshot
+		if m.canAsk and not asks[m.session] then
+			local ids = {}
+			for _, id in ipairs(need) do
+				if snap.log[id] ~= nil and snap.shareable and snap.shareable[id] then
+					ids[#ids + 1] = id
+				end
+			end
+			if #ids > 0 then
+				list[#list + 1] = { member = m, ids = ids }
+			end
+		end
+	end
+	table.sort(list, function(a, b)
+		if #a.ids ~= #b.ids then
+			return #a.ids > #b.ids
+		end
+		return (a.member.name or "") < (b.member.name or "")
+	end)
+	return list
+end
+
+function P.Ask(candidate, dungeonName)
+	local m = candidate.member
+	local set = {}
+	for _, id in ipairs(candidate.ids) do
+		set[id] = true
+	end
+	asks[m.session] = { state = "sent", at = GetTime(), ids = set, name = P.Name(m) }
+	ns.Debug.Log("ask", "asked " .. tostring(m.name) .. " for " .. table.concat(candidate.ids, ", ") .. " (" .. tostring(dungeonName) .. ")")
+	if demo then
+		demoAnswer(m.session)
+	else
+		Comms.Send(MODULE, "R", table.concat({ VERSION, encodeIDs(set), field(dungeonName) }, ";"), "WHISPER", m.sender)
+	end
+	ns.RefreshAll()
+end
+
+local ASK_TEXT = {
+	sent = "Asked %s, waiting for an answer",
+	held = "%s will see your request once they're out of combat and out of the dungeon",
+	shown = "%s is looking at your request",
+	sharing = "%s is sharing them with you",
+}
+
+-- one line about your latest request, or nil
+function P.AskStatus()
+	sweepAsks()
+	local latest
+	for _, a in pairs(asks) do
+		if not latest or a.at > latest.at then
+			latest = a
+		end
+	end
+	if not latest then
+		return nil
+	end
+	if latest.state == "no" then
+		return latest.name .. ": " .. (latest.reason or "not now")
+	end
+	return ASK_TEXT[latest.state]:format(latest.name)
+end
+
+function handlers.A(payload, _, session)
+	local f = { strsplit(";", payload) }
+	local a = asks[session]
+	local state = ASK_STATES[f[2] or ""]
+	if f[1] ~= VERSION or not a or not state then
+		return
+	end
+	a.state, a.at, a.reason = state, GetTime(), (f[3] or "") ~= "" and f[3] or nil
+	ns.Debug.Log("ask", tostring(a.name) .. ": " .. state .. (a.reason and (", " .. a.reason) or ""))
+	ns.RefreshAll()
+end
+
+-- Requests to us
+
+local function reply(req, code, reason)
+	ns.Debug.Log("ask", "answered " .. tostring(req.who) .. ": " .. code .. (reason and (", " .. reason) or ""))
+	if not req.demo then
+		Comms.Send(MODULE, "A", table.concat({ VERSION, code, field(reason) }, ";"), "WHISPER", req.from)
+	end
+end
+
+-- what's still worth sharing: in your log, shareable, and not already theirs
+local function requestItems(req)
+	if req.preview then
+		return req.preview
+	end
+	local m = members[req.session]
+	local snap = m and m.snapshot
+	local ids = {}
+	for id in pairs(req.ids) do
+		ids[#ids + 1] = id
+	end
+	table.sort(ids)
+	local items = {}
+	for _, id in ipairs(ids) do
+		if J.InLog(id) and J.IsShareable(id) and not (snap and (snap.log[id] ~= nil or snap.completed[id])) then
+			items[#items + 1] = { id = id, name = J.QuestName(id), targets = { req.target } }
+		end
+	end
+	return items
+end
+
+local function stillInGroup(req)
+	if req.demo then
+		return demo ~= nil
+	end
+	for _, u in ipairs(P.GroupUnits()) do
+		if u.online and u.name == req.target.name then
+			return true
+		end
+	end
+	return false
+end
+
+-- why a request has to wait, or nil
+local function holdReason()
+	if InCombatLockdown and InCombatLockdown() then
+		return "combat"
+	end
+	if IsInInstance and IsInInstance() then
+		return "instance"
+	end
+	if current or queue[1] then
+		return "sharing"
+	end
+end
+
+function handlers.R(payload, sender, session)
+	local f = { strsplit(";", payload) }
+	if f[1] ~= VERSION or not sharing() then
+		return
+	end
+	local m = members[session]
+	local req = {
+		from = sender, session = session, ids = decodeIDs(f[2]), dungeon = f[3] ~= "" and f[3] or nil, at = GetTime(),
+		target = { name = m and m.name or shortName(sender), surname = m and m.surname, guid = m and m.guid },
+		who = m and P.Name(m) or shortName(sender),
+	}
+	for i = #requests, 1, -1 do
+		if requests[i].session == session then
+			table.remove(requests, i)
+		end
+	end
+	requests[#requests + 1] = req
+	ns.Debug.Log("ask", req.who .. " asked us to share " .. (f[2] or "") .. (holdReason() and (", holding: " .. holdReason()) or ""))
+	reply(req, "H")
+	P.TryShowRequest()
+end
+
+function P.TryShowRequest()
+	if showing or not requests[1] or holdReason() then
+		return
+	end
+	local req = table.remove(requests, 1)
+	if not stillInGroup(req) or GetTime() - req.at > HELD_MAX then
+		return P.TryShowRequest()
+	end
+	local items = requestItems(req)
+	if #items == 0 then
+		reply(req, "X", "has nothing left to share")
+		return P.TryShowRequest()
+	end
+	showing, req.shownAt, req.items = req, GetTime(), items
+	reply(req, "W")
+	if ns.ShowShareRequest then
+		ns.ShowShareRequest(req)
+	end
+end
+
+local function closeRequest()
+	showing = nil
+	if ns.HideShareRequest then
+		ns.HideShareRequest()
+	end
+	C_Timer.After(1, function() P.TryShowRequest() end)
+end
+
+-- the popup's Share button (a click, so the game allows the first share)
+function P.AcceptRequest()
+	local req = showing
+	if not req then
+		return
+	end
+	local items = requestItems(req)
+	if req.preview then
+		ns.Print("(demo) This is where " .. #items .. " quests would start going out to " .. req.who .. ".")
+	elseif #items > 0 then
+		reply(req, "S")
+		P.ShareQuests(items)
+	else
+		reply(req, "X", "has nothing left to share")
+	end
+	closeRequest()
+end
+
+function P.DeclineRequest(reason)
+	local req = showing
+	if not req then
+		return
+	end
+	reply(req, "X", reason or "said not now")
+	closeRequest()
+end
+
+function P.ClearRequests()
+	asks, requests = {}, {}
+	if showing then
+		showing = nil
+		if ns.HideShareRequest then
+			ns.HideShareRequest()
+		end
+	end
+end
+
+local tick = 0
+local requestTicker = CreateFrame("Frame")
+requestTicker:SetScript("OnUpdate", function(_, elapsed)
+	tick = tick + elapsed
+	if tick < 1 then
+		return
+	end
+	tick = 0
+	if next(asks) and sweepAsks() then
+		ns.RefreshAll()
+	end
+	for _, m in pairs(members) do
+		if m.missingSince then
+			pcall(P.GroupChanged)
+			break
+		end
+	end
+	if showing and GetTime() - showing.shownAt > POPUP_SECONDS then
+		P.DeclineRequest("didn't see it in time")
+	elseif requests[1] then
+		P.TryShowRequest()
+	end
+end)
+
 local DEMO_NAMES = {
 	{ "Brannor", "Ashfall" }, { "Cyrene", "Vale" }, { "Hesper", "Lane" }, { "Dorrik", "Gale" }, { "Isolde", "Marsh" },
 	{ "Fenmar", "Crow" }, { "Ellowyn", "Thorne" }, { "Jorund", "Pike" }, { "Kaela", "Frost" }, { "Aldric", "Stone" },
@@ -808,6 +1168,7 @@ function P.ToggleDemo(kind)
 	if demo and (not kind or demo.kind == kind) then
 		demo = nil
 		members = {}
+		P.ClearRequests()
 		P.StopSharing()
 		changed()
 		return false
@@ -834,9 +1195,16 @@ function P.ToggleDemo(kind)
 			local level = math.min(cap, math.max(1, myLevel + PROFILE_LEVEL[profile] + (raid and (i % 3) or 0)))
 			local completed, log = demoSnapshot(profile, level)
 			local m = { session = "demo" .. i, sender = d[1], guid = unit.guid, name = d[1], surname = d[2], seq = 0, at = GetTime(),
-				fdj = J.Version(), profile = profile }
+				fdj = J.Version(), profile = profile, canAsk = true }
+			-- most of what they hold can be shared; every seventh can't
+			local shareable = {}
+			for id in pairs(log) do
+				if id % 7 ~= 0 then
+					shareable[id] = true
+				end
+			end
 			m.snapshot = snapshotFrom(m, { class = classes[i], race = DEMO_RACE[faction], raceName = DEMO_RACE[faction], faction = faction,
-				level = level, completed = completed, log = log })
+				level = level, completed = completed, log = log, shareable = shareable })
 			members[m.session] = m
 		end
 	end
@@ -852,6 +1220,54 @@ function P.DebugMembers()
 	end
 	table.sort(list, function(a, b) return tostring(a.name) < tostring(b.name) end)
 	return list
+end
+
+-- a pretend member answers a request: held, then on screen, then sharing
+function demoAnswer(session)
+	local steps = { { 1, "H" }, { 3, "W" }, { 6, "S" } }
+	for _, step in ipairs(steps) do
+		C_Timer.After(step[1], function()
+			if demo and asks[session] then
+				handlers.A(VERSION .. ";" .. step[2] .. ";", nil, session)
+				if step[2] == "S" then
+					ns.Print("(demo) " .. tostring(asks[session].name) .. " would be sharing them with you now.")
+				end
+			end
+		end)
+	end
+end
+
+-- /wprep demo request: a pretend member asks you for quests in your log
+function P.DemoRequest()
+	if not demo then
+		P.ToggleDemo("party")
+	end
+	local ids, count = {}, 0
+	for _, id in ipairs(J.AllQuestIDs()) do
+		if J.InLog(id) and J.IsShareable(id) then
+			ids[id], count = true, count + 1
+		end
+	end
+	local m = members["demo4"] or select(2, next(members))
+	local req = { from = m.sender, session = m.session, ids = ids, at = GetTime(), demo = true,
+		target = { name = m.name, surname = m.surname, guid = m.guid }, who = P.Name(m) }
+	-- nothing shareable in your log: a look at the popup with three of the selected dungeon's quests
+	if count == 0 then
+		local dungeon = ns.SelectedDungeon and ns.SelectedDungeon() or J.Dungeons()[1]
+		req.preview, req.dungeon = {}, dungeon and dungeon.name
+		for _, quest in ipairs(dungeon and dungeon.page.quests or {}) do
+			if type(quest) == "table" and quest.id and #req.preview < 3 then
+				req.preview[#req.preview + 1] = { id = quest.id, name = quest.name, targets = { req.target } }
+			end
+		end
+		count = #req.preview
+		ns.Print("(demo) Nothing shareable in your quest log, so this is a preview: Share won't send anything.")
+	end
+	table.insert(requests, req)
+	local why = holdReason()
+	ns.Print("(demo) " .. req.who .. " asked you to share " .. count .. (count == 1 and " quest" or " quests") .. "."
+		.. (why and " It shows once you're out of combat, out of instances and not sharing." or ""))
+	P.TryShowRequest()
 end
 
 function P.DemoKind()

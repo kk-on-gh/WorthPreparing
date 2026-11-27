@@ -8,13 +8,18 @@ local FILTERS = {
 	{ value = "ready", text = "Ready to go in" },
 	{ value = "open", text = "Quests to get" },
 	{ value = "class", text = "Has class quests" },
+	{ value = "done", text = "Finished dungeons" },
 	{ value = "all", text = "All dungeons" },
 }
 
 local pane, scroll, child, characterDropdown
 local rows = {}
 
+-- ns.selectedDungeon: a name, nil (not chosen yet: suggest one) or false (nothing matched: none open)
 function ns.SelectedDungeon()
+	if ns.selectedDungeon == false then
+		return nil
+	end
 	if ns.selectedDungeon then
 		local dungeon = ns.Journal.Find(ns.selectedDungeon)
 		if dungeon then
@@ -26,8 +31,10 @@ function ns.SelectedDungeon()
 	return suggested
 end
 
+-- opened from elsewhere (Roster, Guide Me, the tour) stays pinned even if the filter has nothing,
+-- until you change the filter, search or character yourself
 function ns.SelectDungeon(name)
-	ns.selectedDungeon = name
+	ns.selectedDungeon, ns.openedElsewhere = name, true
 	ns.RefreshAll()
 end
 
@@ -102,7 +109,7 @@ local searchText = ""
 local function openClassQuest(result)
 	for _, row in ipairs(result.rows) do
 		local class = row.quest.classOnly
-		if class and row.state ~= "done" and row.state ~= "dungeondone" then
+		if class and row.state ~= "done" and row.state ~= "dungeondone" and row.state ~= "after" then
 			return type(class) == "table" and class[1] or class
 		end
 	end
@@ -119,14 +126,33 @@ local function visible(dungeon, result, filter, level)
 		return openClassQuest(result) ~= nil
 	elseif filter == "ready" then
 		return result.verdict == "ready"
+	elseif filter == "done" then
+		return result.verdict == "done"
 	elseif filter == "open" then
-		return result.verdict == "missing" or result.verdict == "ready" or result.verdict == "turnin"
+		return result.verdict == "missing" or result.verdict == "ready" or result.verdict == "turnin" or result.verdict == "after"
 	end
 	return ns.Readiness.NearLevel(dungeon, level)
 end
 
-local pinnedLabel
+local pinnedLabel, noneLabel
 local LABEL_HEIGHT = 20
+
+-- what an empty filter means, in words
+local NONE_TEXT = {
+	level = "Nothing around your level.",
+	ready = "Nothing is ready to go in yet.",
+	open = "No quests to get right now.",
+	class = "No class quests left to do.",
+	done = "No finished dungeons yet.",
+	all = "No dungeons.",
+}
+
+local function noneText(filter)
+	if searchText ~= "" then
+		return "No dungeon or quest matches \"" .. searchText .. "\"."
+	end
+	return NONE_TEXT[filter] or "Nothing to show."
+end
 
 local function fill(row, dungeon, result, selected)
 	row.dungeonName = dungeon.name
@@ -179,21 +205,41 @@ function ns.RefreshDungeonList()
 	end
 	local shown, y = 0, 0
 	local pinned
+	noneLabel:Hide()
+	local matches = {}
 	for _, dungeon in ipairs(ns.Journal.Dungeons()) do
 		local result = ns.Readiness.Evaluate(dungeon, viewing)
 		if visible(dungeon, result, settings.listFilter, level) then
-			shown = shown + 1
-			local row = rows[shown] or createRow(shown)
-			place(row, y)
-			fill(row, dungeon, result, selected)
-			y = y + ROW_HEIGHT
+			matches[#matches + 1] = { dungeon = dungeon, result = result }
 		elseif selected and selected.name == dungeon.name then
 			pinned = { dungeon = dungeon, result = result }
 		end
 	end
+	-- nothing matches what you picked: nothing open, rather than a leftover that looks like a match
+	if #matches == 0 and pinned and not ns.openedElsewhere then
+		pinned, selected, ns.selectedDungeon = nil, nil, false
+	elseif ns.selectedDungeon == false and matches[1] then
+		selected = matches[1].dungeon
+		ns.selectedDungeon = selected.name
+	end
+	for _, m in ipairs(matches) do
+		shown = shown + 1
+		local row = rows[shown] or createRow(shown)
+		place(row, y)
+		fill(row, m.dungeon, m.result, selected)
+		y = y + ROW_HEIGHT
+	end
 	-- opened from elsewhere (Roster, the guide, the tour) but not in this filter: below the rest, labelled
 	pinnedLabel:SetShown(pinned ~= nil)
 	pinnedLabel:SetText(searchText ~= "" and "Open, not in this search" or "Open, not in this filter")
+	if pinned and shown == 0 then
+		noneLabel:SetText(noneText(settings.listFilter))
+		noneLabel:ClearAllPoints()
+		noneLabel:SetPoint("TOPLEFT", 10, -10)
+		noneLabel:SetPoint("RIGHT", child, "RIGHT", -10, 0)
+		noneLabel:Show()
+		y = y + 16 + noneLabel:GetStringHeight()
+	end
 	if pinned then
 		pinnedLabel:ClearAllPoints()
 		pinnedLabel:SetPoint("TOPLEFT", 10, -(y + 6))
@@ -209,8 +255,7 @@ function ns.RefreshDungeonList()
 	end
 	pane.empty:SetShown(shown == 0)
 	if shown == 0 and ns.Journal.Available() then
-		pane.empty:SetText(searchText ~= "" and ("No dungeon or quest matches \"" .. searchText .. "\".")
-			or "Nothing to show. Try \"All dungeons\".")
+		pane.empty:SetText(noneText(settings.listFilter) .. (searchText == "" and settings.listFilter ~= "all" and "\n\nTry \"All dungeons\"." or ""))
 	end
 	child:SetHeight(math.max(1, y))
 end
@@ -221,20 +266,21 @@ function ns.BuildDungeonList(parent)
 
 	local filter = ns.CreateDropdown(parent, FILTERS, function(value) return settings.listFilter == value end, function(value)
 		settings.listFilter = value
-		-- picking a filter yourself: open its first dungeon if the open one doesn't fit
+		ns.openedElsewhere = false
+		-- picking a filter yourself: open its first dungeon if the open one doesn't fit, or none
 		local selected = ns.SelectedDungeon()
 		local first = firstMatch()
-		if first and selected then
-			local viewing = ns.ViewingCharacter()
-			local level = viewing and viewing.level or ns.PlayerLevel()
-			if not visible(selected, ns.Readiness.Evaluate(selected, viewing), value, level) then
-				ns.selectedDungeon = first.name
-			end
+		local viewing = ns.ViewingCharacter()
+		local level = viewing and viewing.level or ns.PlayerLevel()
+		if not first then
+			ns.selectedDungeon = false
+		elseif not selected or not visible(selected, ns.Readiness.Evaluate(selected, viewing), value, level) then
+			ns.selectedDungeon = first.name
 		end
 		ns.RefreshAll()
 	end, 140, 22)
 	filter:SetPoint("TOPLEFT", 0, -2)
-	ns.AttachHookTooltip(filter, "Which dungeons to list.\n\nA dungeon opened from elsewhere (the Roster, Guide Me) that doesn't fit shows at the bottom, under \"Open, not in this filter\".")
+	ns.AttachHookTooltip(filter, "Which dungeons to list.\n\nA dungeon you open from elsewhere (the Roster, Guide Me) that doesn't fit shows at the bottom, under \"Open, not in this filter\", until you change the filter.")
 
 	characterDropdown = ns.CreateDropdown(parent, function()
 		local options = {}
@@ -251,6 +297,7 @@ function ns.BuildDungeonList(parent)
 		local current = ns.viewingKey or ns.Characters.CurrentKey() or ""
 		return value == current
 	end, function(value)
+		ns.openedElsewhere = false
 		ns.SetViewing(value ~= "" and value or nil)
 	end, 140, 22)
 	characterDropdown:SetPoint("LEFT", filter, "RIGHT", 4, 0)
@@ -282,6 +329,7 @@ function ns.BuildDungeonList(parent)
 	clear:Hide()
 	search:SetScript("OnTextChanged", function(self)
 		searchText = self:GetText() or ""
+		ns.openedElsewhere = false
 		placeholder:SetShown(searchText == "")
 		clear:SetShown(searchText ~= "")
 		ns.RefreshAll()
@@ -317,6 +365,10 @@ function ns.BuildDungeonList(parent)
 	scroll:SetScript("OnSizeChanged", function(_, width) child:SetWidth(width) end)
 
 	pinnedLabel = ns.CreateLabel(child, "Open, not in this filter", "GameFontDisableSmall")
+	noneLabel = ns.CreateLabel(child, "", "GameFontHighlight")
+	noneLabel:SetJustifyH("LEFT")
+	noneLabel:SetWordWrap(true)
+	noneLabel:Hide()
 	pinnedLabel:Hide()
 
 	parent.empty = ns.CreateLabel(box, "Nothing to show. Try \"All dungeons\".", "GameFontDisableSmall")

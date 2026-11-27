@@ -443,7 +443,7 @@ end
 -- a Roster cell: that character's view of that dungeon
 function ns.ViewDungeonAs(key, dungeonName)
 	goToTab(TAB_DUNGEONS)
-	ns.selectedDungeon = dungeonName
+	ns.selectedDungeon, ns.openedElsewhere = dungeonName, true
 	ns.SetViewing(key)
 end
 

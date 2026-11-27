@@ -60,8 +60,6 @@ local function cellText(result)
 	local v = result.verdict
 	if v == "none" then
 		return "No quests", { 0.42, 0.42, 0.42 }
-	elseif v == "low" then
-		return "Too low", ns.COLORS.locked
 	elseif v == "done" then
 		return "Done", ns.COLORS.done
 	end
@@ -240,7 +238,7 @@ local function getCell(row, i)
 	return cell
 end
 
-local ACTIONABLE = { missing = true, ready = true, turnin = true }
+local ACTIONABLE = { missing = true, ready = true, turnin = true, after = true }
 
 function ns.RefreshRoster()
 	if not pane or not pane:IsShown() then

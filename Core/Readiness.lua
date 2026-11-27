@@ -4,28 +4,45 @@ local J = ns.Journal
 -- Row states:
 --   done        handed in
 --   dungeondone the part done inside is behind you (chains that end outside)
+--   after       ...and the chain carries on outside: the next step and where (not counted in the verdict)
 --   have        in your log, or the chain step done inside is
 --   inside      picked up inside, nothing to do first
 --   missing     something to pick up or finish before going in
 --   turnin      finished in your log, handed in outside: the run is behind you
 --   low         your level is too low for the next step
--- "need" counts have + inside + missing; "ready" means missing == 0.
+-- "need" counts have + inside + missing; "ready" means nothing missing and nothing too low.
+-- Holding everything else with one too low is verdict "low" with need > 0: "1 too low".
 
 local R = {}
 ns.Readiness = R
 
-local ORDER = { missing = 1, turnin = 2, low = 3, have = 4, inside = 5, dungeondone = 6, done = 7 }
+local ORDER = { missing = 1, turnin = 2, low = 3, have = 4, inside = 5, after = 6, dungeondone = 7, done = 8 }
 R.STATE_ORDER = ORDER
 
+-- the chain's last step done or started inside (an item that drops there counts)
 local function lastInsideStep(quest, chain, dungeonName)
-	local found
+	local found, at
 	for i = 1, J.ChainPrereqEnd(quest, chain) do
 		local step = chain[i]
-		if type(step) == "table" and step.id and J.ObjectiveInside(J.StepDetails(step.id), dungeonName) then
-			found = step
+		if type(step) == "table" and step.id then
+			local details = J.StepDetails(step.id)
+			if J.ObjectiveInside(details, dungeonName) or J.PickupInside(details, dungeonName) then
+				found, at = step, i
+			end
 		end
 	end
-	return found
+	return found, at
+end
+
+-- that step is behind you: handed in, or in your log with nothing of it left inside
+local function insideStepDone(step, dungeonName)
+	if J.TurnedIn(step.id) then
+		return true
+	end
+	if not J.InLog(step.id) then
+		return false
+	end
+	return J.Finished(step.id) or not J.ObjectiveInside(J.StepDetails(step.id), dungeonName)
 end
 
 local function stepName(step)
@@ -73,6 +90,57 @@ local function turnInRow(row, id, details, dungeonName, name)
 	return true
 end
 
+-- the dungeon part is behind you and the chain goes on outside: the next step, and where
+local function afterRow(row, quest, chain, insideAt)
+	row.state = "after"
+	-- from the inside step itself: it may still need handing in
+	local last, i, nextStep = J.ChainPrereqEnd(quest, chain), insideAt, nil
+	while i <= last do
+		local stop = math.min(J.ChoiceEnd(chain, i), last)
+		local done = false
+		for k = i, stop do
+			local s = chain[k]
+			if type(s) == "table" and s.id and J.TurnedIn(s.id) then
+				done = true
+			end
+		end
+		if not done then
+			nextStep = chain[i]
+			break
+		end
+		i = stop + 1
+	end
+	local id, details, name = quest.id, quest, quest.name
+	if type(nextStep) == "table" and nextStep.id then
+		id, details, name = nextStep.id, J.StepDetails(nextStep.id), stepName(nextStep)
+	end
+	local verb = J.InLog(id) and J.Finished(id) and "turn in " or (not J.InLog(id) and "pick up " or "")
+	if name == quest.name then
+		row.afterTitle = verb == "" and name or (verb:gsub("^%l", string.upper) .. name)
+	else
+		row.afterTitle = quest.name .. ": " .. verb .. name
+	end
+	if J.InLog(id) and J.Finished(id) then
+		row.text = "After the run: turn in " .. name .. (details.turnin and (" to " .. details.turnin) or "")
+		row.target = J.TurnInSpot(details, id)
+	elseif J.InLog(id) then
+		row.text = "After the run: " .. name .. (details.objective and (": " .. details.objective) or "")
+		row.target = J.ObjectiveSpot(details)
+		row.questWaypoint, row.poiMaps = id, {}
+		-- maps worth asking the game about: where it's handed in and where it started
+		for _, spot in ipairs({ J.TurnInSpot(details, id) or false, J.StartSpot(id, details) or false }) do
+			if spot and spot.mapID then
+				row.poiMaps[#row.poiMaps + 1] = spot.mapID
+			end
+		end
+	else
+		row.text = "After the run: pick up " .. name .. (details.pickup and (" from " .. details.pickup) or "")
+		row.target = J.StartSpot(id, details)
+	end
+	row.afterID = id
+	return row
+end
+
 local function evaluateQuest(quest, dungeonName, level)
 	local row = { quest = quest, name = quest.name, level = quest.level, requires = quest.requires }
 
@@ -80,24 +148,29 @@ local function evaluateQuest(quest, dungeonName, level)
 		row.state, row.text = "done", "Done"
 		return row
 	end
-	if J.InLog(quest.id) then
-		if not turnInRow(row, quest.id, quest, dungeonName) then
-			row.state = "have"
-			row.text = J.Finished(quest.id) and "In your log, ready to turn in" or "In your log"
-		end
-		return row
-	end
-
 	local chain = J.ChainOf(quest.id)
 	local hasChain = type(chain) == "table" and #chain > 0
 	local outsideQuest = quest.dungeonStep == false
-
+	local inside, insideAt
 	if hasChain and outsideQuest then
-		local inside = lastInsideStep(quest, chain, dungeonName)
-		if inside and J.TurnedIn(inside.id) then
-			row.state, row.text = "dungeondone", "Dungeon part done"
+		inside, insideAt = lastInsideStep(quest, chain, dungeonName)
+	end
+	local pastDungeon = inside ~= nil and insideStepDone(inside, dungeonName)
+
+	if J.InLog(quest.id) then
+		if turnInRow(row, quest.id, quest, dungeonName) then
 			return row
 		end
+		if pastDungeon then
+			return afterRow(row, quest, chain, insideAt)
+		end
+		row.state = "have"
+		row.text = J.Finished(quest.id) and "In your log, ready to turn in" or "In your log"
+		return row
+	end
+
+	if pastDungeon then
+		return afterRow(row, quest, chain, insideAt)
 	end
 
 	local step = hasChain and J.NextChainStep(quest) or nil
@@ -111,16 +184,25 @@ local function evaluateQuest(quest, dungeonName, level)
 			end
 		end
 		if J.InLog(step.id) then
+			-- what handing this one in opens: the next step, or the dungeon quest itself
+			local nextAt = J.ChoiceEnd(chain, row.chainIndex or 1) + 1
+			local after = nextAt <= row.chainTotal and chain[nextAt] or nil
+			if type(after) == "table" and after.id then
+				local d = J.StepDetails(after.id)
+				row.thenText = "Then: " .. stepName(after) .. (d.pickup and (", from " .. d.pickup) or "")
+			else
+				row.thenText = "Then: " .. quest.name .. (quest.pickup and (", from " .. quest.pickup) or "")
+			end
 			if J.ObjectiveInside(details, dungeonName) then
 				if not turnInRow(row, step.id, details, dungeonName, stepName(step)) then
 					row.state, row.text = "have", "In your log: " .. stepName(step)
 				end
 			elseif J.Finished(step.id) then
-				row.state = "missing"
+				row.state, row.stepInLog, row.stepFinished = "missing", true, true
 				row.text = "Turn in " .. stepName(step) .. (details.turnin and (" to " .. details.turnin) or "")
 				row.target = J.TurnInSpot(details, step.id)
 			else
-				row.state = "missing"
+				row.state, row.stepInLog = "missing", true
 				row.text = "Finish " .. stepName(step) .. " first" .. (details.objective and (": " .. details.objective) or "")
 				row.target = J.ObjectiveSpot(details)
 			end
@@ -285,7 +367,7 @@ end
 
 function evaluate(dungeon, character)
 	local level = character and character.level or ns.PlayerLevel()
-	local result = { dungeon = dungeon, rows = {}, need = 0, missing = 0, have = 0, inside = 0, done = 0, low = 0, turnin = 0,
+	local result = { dungeon = dungeon, rows = {}, need = 0, missing = 0, have = 0, inside = 0, done = 0, low = 0, turnin = 0, after = 0,
 		unavailable = {} }
 	local countClass = ns.GetSettings().countClassQuests
 	for _, quest in ipairs(dungeon.page.quests or {}) do
@@ -314,8 +396,14 @@ function evaluate(dungeon, character)
 					result.inside = result.inside + 1
 				elseif s == "low" then
 					result.low = result.low + 1
+					local at = tonumber(row.requires)
+					if at and (not result.lowFrom or at < result.lowFrom) then
+						result.lowFrom = at
+					end
 				elseif s == "turnin" then
 					result.turnin = result.turnin + 1
+				elseif s == "after" then
+					result.after = result.after + 1
 				else
 					result.done = result.done + 1
 				end
@@ -334,10 +422,14 @@ function evaluate(dungeon, character)
 		result.verdict = "none"
 	elseif result.missing > 0 then
 		result.verdict = "missing"
-	elseif result.need > 0 then
+	elseif result.need > 0 and result.low == 0 then
 		result.verdict = "ready"
+	elseif result.need > 0 then
+		result.verdict = "low"
 	elseif result.turnin > 0 then
 		result.verdict = "turnin"
+	elseif result.after > 0 then
+		result.verdict = "after"
 	elseif result.low > 0 then
 		result.verdict = "low"
 	else
@@ -350,9 +442,13 @@ end
 function R.Describe(result)
 	local v = result.verdict
 	local C = ns.COLORS
+	local low = result.low or 0
+	local later = low > 0 and (low .. (low == 1 and " quest opens" or " quests open")
+		.. (result.lowFrom and ((low == 1 and " at level " or " from level ") .. result.lowFrom) or " at a higher level")) or nil
 	if v == "missing" then
 		local n = result.missing
-		return n .. " missing", "Not ready: " .. n .. (n == 1 and " quest" or " quests") .. " to get first", C.missing
+		return n .. " missing", "Not ready: " .. n .. (n == 1 and " quest" or " quests") .. " to get first"
+			.. (later and (", and " .. later) or ""), C.missing
 	elseif v == "ready" then
 		local have, inside = result.have, result.inside
 		local long
@@ -367,8 +463,13 @@ function R.Describe(result)
 	elseif v == "turnin" then
 		local n = result.turnin
 		return "Turn in " .. n, "Run done: " .. n .. (n == 1 and " quest" or " quests") .. " to turn in", C.inside
+	elseif v == "low" and (result.need or 0) > 0 then
+		return low .. " too low", "Not ready: " .. later .. ". You have the rest.", C.locked
 	elseif v == "low" then
-		return "Too low", "Its quests open at a higher level", C.locked
+		return "Too low", "Its quests open at a higher level" .. (result.lowFrom and (", from level " .. result.lowFrom) or ""), C.locked
+	elseif v == "after" then
+		local n = result.after
+		return "Continued", "Nothing left inside. " .. n .. (n == 1 and " chain carries" or " chains carry") .. " on outside, see After the run", C.inside
 	elseif v == "done" then
 		return "Done", "Every quest here is done", C.done
 	end
@@ -381,14 +482,19 @@ function R.NearLevel(dungeon, level)
 	return level >= dungeon.min - 3 and level <= dungeon.max + 2
 end
 
+-- worth listing at your level: something to get, ready, turn-ins, or holding quests with one too low
+function R.Worth(result)
+	local v = result.verdict
+	return v == "missing" or v == "ready" or v == "turnin" or v == "after" or (v == "low" and (result.need or 0) > 0)
+end
+
 -- the dungeons at your level with something to do (missing, ready, turn-ins), in level order
 function R.AtYourLevel()
 	local level, list = ns.PlayerLevel(), {}
 	for _, dungeon in ipairs(J.Dungeons()) do
 		if R.NearLevel(dungeon, level) then
 			local result = R.Evaluate(dungeon)
-			local v = result.verdict
-			if v == "missing" or v == "ready" or v == "turnin" then
+			if R.Worth(result) then
 				list[#list + 1] = { dungeon = dungeon, result = result }
 			end
 		end
@@ -406,7 +512,7 @@ function R.SuggestedDungeon()
 	for _, dungeon in ipairs(J.Dungeons()) do
 		if R.NearLevel(dungeon, level) then
 			local result = R.Evaluate(dungeon)
-			if result.verdict == "missing" or result.verdict == "ready" or result.verdict == "turnin" then
+			if R.Worth(result) then
 				return dungeon
 			end
 			best = best or dungeon

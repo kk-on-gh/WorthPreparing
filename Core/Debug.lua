@@ -126,7 +126,7 @@ local function guideSection(out)
 	section(out, "Guide")
 	local active = ns.Guide.Active()
 	if not active then
-		line(out, "off")
+		line(out, "off", ns.Guide.Saved() and (" (saved for this character: " .. ns.Guide.Saved() .. ", resumes after login)") or "")
 		return
 	end
 	local plan = ns.Guide.Plan()

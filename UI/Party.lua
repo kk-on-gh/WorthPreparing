@@ -8,7 +8,7 @@ local J = ns.Journal
 local LIST_WIDTH, LIST_ROW = 290, 36
 local QUEST_WIDTH, COL_MIN, COL_MAX = 230, 78, 120
 local QUEST_ROW, HEAD_HEIGHT = 22, 44
-local ACTIONABLE = { missing = true, ready = true, turnin = true }
+local ACTIONABLE = { missing = true, ready = true, turnin = true, after = true }
 
 local DUNGEON_FILTERS = {
 	{ value = "act", text = "Ones the group can act on" },
@@ -20,7 +20,7 @@ local RAID_FILTERS = {
 }
 
 local pane, shareCheck, statusText, raidFilter, listChild, listScroll, detail, emptyText
-local matrixHead, matrixChild, matrixScroll, shareButton, shareStatus, silentText, pageBar
+local matrixHead, matrixChild, matrixScroll, shareButton, askButton, shareStatus, silentText, pageBar
 local listRows, heads, questRows = {}, {}, {}
 local selected
 local page = 1
@@ -61,6 +61,11 @@ local function cellFor(row)
 	end
 	local s = row.state
 	if s == "missing" then
+		if row.stepFinished then
+			return "Turn in step", C.missing
+		elseif row.stepInLog then
+			return "Step in log", C.missing
+		end
 		return row.step and "Chain" or "Get", C.missing
 	elseif s == "turnin" then
 		return "Turn in", C.inside
@@ -70,6 +75,8 @@ local function cellFor(row)
 		return "Inside", C.inside
 	elseif s == "low" then
 		return "Too low", C.locked
+	elseif s == "after" then
+		return "After run", C.inside
 	end
 	return "Done", C.done
 end
@@ -108,7 +115,7 @@ end
 -- List
 
 local function summary(results)
-	local ready, missing, counted = 0, 0, 0
+	local ready, missing, low, after, turnin, counted = 0, 0, 0, 0, 0, 0
 	for _, result in ipairs(results) do
 		local v = result.verdict
 		if v ~= "none" then
@@ -118,6 +125,12 @@ local function summary(results)
 			ready = ready + 1
 		elseif v == "missing" then
 			missing = missing + 1
+		elseif v == "low" and (result.need or 0) > 0 then
+			low = low + 1
+		elseif v == "after" then
+			after = after + 1
+		elseif v == "turnin" then
+			turnin = turnin + 1
 		end
 	end
 	local C = ns.COLORS
@@ -129,6 +142,12 @@ local function summary(results)
 		return "All ready", C.ready
 	elseif ready > 0 then
 		return ready .. "/" .. counted .. " ready", C.ready
+	elseif turnin > 0 then
+		return "Turn in", C.inside
+	elseif low > 0 then
+		return "Too low", C.locked
+	elseif after > 0 then
+		return "Continued", C.inside
 	end
 	return "", C.done
 end
@@ -197,6 +216,11 @@ local function cellTooltip(self)
 	GameTooltip:AddLine(self.person.you and "You" or self.person.name, color[1], color[2], color[3])
 	if self.row then
 		GameTooltip:AddLine(self.row.text or "", 0.9, 0.9, 0.9, true)
+		if self.row.stepInLog and self.row.thenText then
+			GameTooltip:AddLine(ns.Clean(self.row.thenText), 0.6, 0.8, 1, true)
+		end
+	elseif self.why then
+		GameTooltip:AddLine((self.person.you and "Not for you: " or "Not for them: ") .. self.why, 0.7, 0.7, 0.7, true)
 	else
 		GameTooltip:AddLine("Not for them (class, faction or race).", 0.7, 0.7, 0.7, true)
 	end
@@ -220,7 +244,17 @@ local function getQuestRow(i)
 	row.name:SetWordWrap(false)
 	row.share = ns.CreateButton(row, "Share", 52, 18, function(self)
 		P.ShareQuests(self.items or {})
-	end, "Share it with your group. Only members who can take it right now are counted, and it waits for their answer.")
+	end, function()
+		local lines = {}
+		for _, item in ipairs(row.share.items or {}) do
+			local names = {}
+			for _, t in ipairs(item.targets or {}) do
+				names[#names + 1] = t.name
+			end
+			lines[#lines + 1] = "Shares " .. ns.Clean(item.name or "?") .. " with " .. table.concat(names, ", ") .. "."
+		end
+		return table.concat(lines, "\n") .. "\n\nThat's what they need next here. It waits for each of them to answer."
+	end)
 	row.share:SetPoint("RIGHT", row, "LEFT", QUEST_WIDTH - 4, 0)
 	row.cells = {}
 	questRows[i] = row
@@ -281,11 +315,14 @@ local function refreshMatrix(dungeon, crowd)
 	end
 
 	-- every quest anyone has, in the dungeon's own order
-	local order, byPerson = {}, {}
+	local order, byPerson, whyNot = {}, {}, {}
 	for i in ipairs(shown) do
-		byPerson[i] = {}
+		byPerson[i], whyNot[i] = {}, {}
 		for _, row in ipairs(results[i].rows) do
 			byPerson[i][row.quest.id] = row
+		end
+		for _, u in ipairs(results[i].unavailable or {}) do
+			whyNot[i][u.quest.id] = u.reason
 		end
 	end
 	local seen = {}
@@ -317,11 +354,18 @@ local function refreshMatrix(dungeon, crowd)
 		shareButton:SetEnabled(#toShare > 0)
 	end
 	shareButton.items = toShare
+
+	-- the member holding the most of what you're missing here, if they can share it
+	local best = crowd[1] and crowd[1].you and P.AskCandidates(allResults[1].rows)[1]
+	askButton.candidate, askButton.dungeonName = best, dungeon.name
+	askButton:SetText(best and ("Ask " .. best.member.name .. " for " .. #best.ids) or "Nothing to ask for")
+	askButton:SetEnabled(best ~= nil)
+
 	if status then
 		local waiting = #status.waiting > 0 and (", waiting on " .. table.concat(status.waiting, ", ")) or ""
 		shareStatus:SetText("Sharing " .. status.index .. " of " .. status.total .. ": " .. (status.name or "") .. waiting)
 	else
-		shareStatus:SetText("")
+		shareStatus:SetText(P.AskStatus() or "")
 	end
 
 	for index, quest in ipairs(order) do
@@ -357,10 +401,14 @@ local function refreshMatrix(dungeon, crowd)
 			cell:SetPoint("LEFT", row, "LEFT", QUEST_WIDTH + (i - 1) * colWidth, 0)
 			cell:SetWidth(colWidth)
 			local prow = byPerson[i][quest.id]
+			local why = not prow and whyNot[i][quest.id]
 			local text, color = cellFor(prow)
+			if why then
+				text, color = person.you and "Not yours" or "Not theirs", ns.COLORS.locked
+			end
 			cell.text:SetText(text)
 			cell.text:SetTextColor(color[1], color[2], color[3])
-			cell.row, cell.person, cell.questName = prow, person, quest.name
+			cell.row, cell.person, cell.questName, cell.why = prow, person, quest.name, why
 			cell:Show()
 		end
 		for i = #shown + 1, #row.cells do
@@ -568,6 +616,27 @@ function ns.BuildPartyPanel(parent)
 	end, "Shares every quest in your log for this dungeon that someone in your group can take right now. "
 		.. "One at a time: the next goes out once everyone who needs this one has answered (accepted, declined, busy...).")
 	shareButton:SetPoint("TOPRIGHT", -10, -8)
+
+	askButton = ns.CreateButton(detail, "Nothing to ask for", 150, 22, function(self)
+		if self.candidate then
+			P.Ask(self.candidate, self.dungeonName)
+		end
+	end, function()
+		local c = askButton.candidate
+		if not c then
+			return "Asks someone in your group to share quests you're missing here, when they have them and the game lets them share.\n\n"
+				.. "Nobody can right now."
+		end
+		local names = {}
+		for _, id in ipairs(c.ids) do
+			names[#names + 1] = "- " .. ns.Clean(J.QuestName(id))
+		end
+		return "Asks " .. P.Name(c.member) .. " to share what they have that you're missing here:\n" .. table.concat(names, "\n")
+			.. "\n\nThey get a small popup once they're out of combat and out of the dungeon."
+	end)
+	askButton:SetPoint("RIGHT", shareButton, "LEFT", -6, 0)
+	detail.title:SetPoint("RIGHT", askButton, "LEFT", -8, 0)
+	ns.RegisterTourTarget("party.askButton", askButton)
 
 	shareStatus = ns.CreateLabel(detail, "", "GameFontHighlightSmall")
 	shareStatus:SetPoint("TOPRIGHT", shareButton, "BOTTOMRIGHT", 0, -4)

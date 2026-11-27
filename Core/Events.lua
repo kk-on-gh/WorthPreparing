@@ -20,10 +20,12 @@ function ns.PrintVerdict(dungeon)
 	local result = ns.Readiness.Evaluate(dungeon)
 	local _, long, color = ns.Readiness.Describe(result)
 	ns.Print(dungeon.name .. ": " .. ns.ColorText(long, color))
-	if result.verdict == "missing" then
+	if result.verdict == "missing" or result.verdict == "low" then
 		for _, row in ipairs(result.rows) do
 			if row.state == "missing" then
 				ns.Print("  " .. ns.ColorText(row.name, ns.COLORS.missing) .. ": " .. row.text)
+			elseif row.state == "low" and result.need > 0 then
+				ns.Print("  " .. ns.ColorText(row.name, ns.COLORS.locked) .. ": " .. row.text)
 			end
 		end
 	end
@@ -54,14 +56,16 @@ function ns.PrintSummary()
 	end
 	ns.Print(table.concat(parts, "  \194\183  "))
 	for _, item in ipairs(list) do
-		if item.result.verdict == "missing" then
+		local v = item.result.verdict
+		if v == "missing" or v == "low" then
 			local names = {}
 			for _, row in ipairs(item.result.rows) do
-				if row.state == "missing" then
-					names[#names + 1] = row.name
+				if row.state == (v == "missing" and "missing" or "low") then
+					names[#names + 1] = row.name .. (v == "low" and row.requires and (" (level " .. row.requires .. ")") or "")
 				end
 			end
-			ns.Print("  " .. shortName(item.dungeon.name) .. " needs: " .. ns.ColorText(table.concat(names, ", "), ns.COLORS.missing))
+			ns.Print("  " .. shortName(item.dungeon.name) .. (v == "missing" and " needs: " or " waits on: ")
+				.. ns.ColorText(table.concat(names, ", "), v == "missing" and ns.COLORS.missing or ns.COLORS.locked))
 		end
 	end
 	ns.Print("For one dungeon's details: /wprep check <name>, e.g. /wprep check bfd")
@@ -84,7 +88,7 @@ local function announceInstance()
 	end
 	for _, dungeon in ipairs(matches) do
 		local result = ns.Readiness.Evaluate(dungeon)
-		if result.verdict == "missing" or result.verdict == "ready" then
+		if result.verdict == "missing" or result.verdict == "ready" or (result.verdict == "low" and result.need > 0) then
 			ns.PrintVerdict(dungeon)
 		end
 	end

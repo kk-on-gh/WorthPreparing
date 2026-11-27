@@ -8,12 +8,13 @@ local GROUPS = {
 	{ key = "turnin", title = "Turn in", states = { turnin = true } },
 	{ key = "inside", title = "Picked up inside", states = { inside = true } },
 	{ key = "have", title = "In your log", states = { have = true } },
+	{ key = "after", title = "After the run", states = { after = true } },
 	{ key = "low", title = "Not yet: level too low", states = { low = true } },
 	{ key = "done", title = "Done", states = { done = true, dungeondone = true } },
 }
 
 local STATE_COLOR = {
-	missing = "missing", turnin = "inside", have = "ready", inside = "inside", low = "locked", done = "done", dungeondone = "done",
+	missing = "missing", turnin = "inside", have = "ready", inside = "inside", after = "inside", low = "locked", done = "done", dungeondone = "done",
 }
 
 local STEP_MARKS = {
@@ -288,7 +289,7 @@ local function refreshHeader(dungeon, result)
 
 	local guiding = ns.Guide.Active() == dungeon.name
 	header.guide:SetText(guiding and "Stop Guide" or "Guide Me")
-	header.guide:SetEnabled(guiding or (not viewing and (result.missing > 0 or result.turnin > 0
+	header.guide:SetEnabled(guiding or (not viewing and (result.missing > 0 or result.turnin > 0 or (result.after or 0) > 0
 		or (result.verdict == "ready" and ns.Journal.EntranceSpot(dungeon) ~= nil))))
 	setPulsing(header.guide, guiding)
 	header.entrance:SetEnabled(ns.Journal.EntranceSpot(dungeon) ~= nil)
@@ -372,7 +373,8 @@ function drawRow(row, data, y, width)
 	row.text:SetWidth(math.max(60, width - 84))
 	row.text:SetText(data.text or "")
 	row.text:SetTextColor(color[1], color[2], color[3], faded and 0.7 or 1)
-	row.go:SetShown((data.state == "missing" or data.state == "turnin") and data.target ~= nil)
+	local goable = data.state == "missing" or data.state == "turnin" or data.state == "after"
+	row.go:SetShown(goable and (data.target ~= nil or (data.questWaypoint ~= nil and not ns.ViewingCharacter())))
 	local height = 6 + row.name:GetStringHeight() + 3 + row.text:GetStringHeight() + 8
 	row:SetHeight(height)
 	row:Show()
@@ -387,6 +389,7 @@ function ns.RefreshDungeonDetail()
 	if not dungeon then
 		header:Hide()
 		scroll:Hide()
+		pane.empty:SetText(ns.selectedDungeon == false and "Nothing open: nothing on the left fits." or "Pick a dungeon on the left.")
 		pane.empty:Show()
 		return
 	end
@@ -505,7 +508,11 @@ local function buildHeader(parent)
 	header.meta:SetJustifyH("LEFT")
 	header.meta:SetWordWrap(false)
 
-	header.dot = header:CreateTexture(nil, "ARTWORK")
+	-- its own frame above the art: the skins strip textures sitting on the panel itself
+	local front = CreateFrame("Frame", nil, header)
+	front:SetAllPoints(header)
+	front:SetFrameLevel(math.max(header:GetFrameLevel(), host:GetFrameLevel()) + 2)
+	header.dot = front:CreateTexture(nil, "OVERLAY")
 	header.dot:SetSize(14, 14)
 	header.dot:SetTexture(CIRCLE)
 	header.dot:SetPoint("TOPLEFT", header.meta, "BOTTOMLEFT", 0, -12)

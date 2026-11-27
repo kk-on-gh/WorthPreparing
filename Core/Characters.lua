@@ -111,6 +111,9 @@ function C.UpdateAtLogin(tries)
 	local ok, fresh = pcall(C.Update)
 	if ok and fresh == false and tries < 5 then
 		C_Timer.After(10, function() C.UpdateAtLogin(tries + 1) end)
+	elseif ns.Guide and ns.Guide.ResumeSaved then
+		-- quest data is in (or as in as it gets): a guide from before the reload can carry on
+		pcall(ns.Guide.ResumeSaved)
 	end
 end
 
@@ -226,6 +229,9 @@ function C.Forget(key)
 		demo[key] = nil
 	end
 	ns.GetSettings().rosterHidden[key] = nil
+	if ns.db.guides then
+		ns.db.guides[key] = nil
+	end
 end
 
 local DEMO = {

@@ -37,7 +37,9 @@ SlashCmdList.WORTHPREPARING = function(msg)
 	elseif cmd == "demo" then
 		-- internal: pretend characters (Roster), group (Party) or raid, until /reload; again to clear
 		local kind = rest:lower()
-		if kind == "party" or kind == "raid" then
+		if kind == "request" then
+			ns.Party.DemoRequest()
+		elseif kind == "party" or kind == "raid" then
 			if ns.Party.ToggleDemo(kind) then
 				ns.Print("Pretend " .. kind .. " on, until you /reload. /wprep demo " .. kind .. " again clears it.")
 				ns.SelectPartyTab()

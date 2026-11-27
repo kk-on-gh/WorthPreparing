@@ -115,6 +115,53 @@ function J.ChainOf(id)
 	return table_("QUEST_PREREQ_CHAINS")[id]
 end
 
+-- where the game's own map marks a quest in your log, tried on the given maps and the one you're on
+function J.QuestPOI(questID, mapIDs)
+	if not (C_QuestLog and C_QuestLog.GetQuestsOnMap) then
+		return nil
+	end
+	local tries = {}
+	for _, m in ipairs(mapIDs or {}) do
+		tries[#tries + 1] = m
+	end
+	if C_Map and C_Map.GetBestMapForUnit then
+		local ok, here = pcall(C_Map.GetBestMapForUnit, "player")
+		if ok and here then
+			tries[#tries + 1] = here
+		end
+	end
+	for _, mapID in ipairs(tries) do
+		local ok, list = pcall(C_QuestLog.GetQuestsOnMap, mapID)
+		for _, entry in ipairs(ok and type(list) == "table" and list or {}) do
+			if entry.questID == questID and entry.x and entry.y then
+				return { mapID = mapID, x = entry.x, y = entry.y }
+			end
+		end
+	end
+	return nil
+end
+
+-- any dungeon quest or chain step's name, by id
+local names
+function J.QuestName(id)
+	if not names then
+		names = {}
+		for _, dungeon in ipairs(J.Dungeons()) do
+			for _, quest in ipairs(dungeon.page.quests or {}) do
+				if type(quest) == "table" and quest.id then
+					names[quest.id] = names[quest.id] or quest.name
+					for _, step in ipairs(J.ChainOf(quest.id) or {}) do
+						if type(step) == "table" and step.id then
+							names[step.id] = names[step.id] or step.name or J.StepDetails(step.id).name
+						end
+					end
+				end
+			end
+		end
+	end
+	return names[id] or J.StepDetails(id).name or ("Quest " .. tostring(id))
+end
+
 function J.ChainPrereqEnd(quest, chain)
 	local last, found = call("ChainPrereqEnd", quest, chain)
 	if found and type(last) == "number" then

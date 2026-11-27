@@ -27,7 +27,8 @@ Open it up and every dungeon gets one of these:
 * **Ready:** you have every quest for it. Go in.
 * **2 missing:** there's stuff to grab first. It lists each one and where to get it.
 * **Turn in 3:** you finished the run, now go hand things in.
-* **Too low:** its quests open up at a higher level. Come back later.
+* **Too low:** its quests (or one of them) open up at a higher level. Come back later.
+* **Continued:** the dungeon part's done, but a quest chain carries on outside. It shows you the next step.
 * **Done:** you've done every quest there. Nice.
 * **No quests:** nothing here for your character.
 
@@ -40,9 +41,9 @@ That's it. Everything below is just ways to get from "not ready" to "ready" with
 ![image](https://cdn.jsdelivr.net/gh/kk-on-gh/WorthPreparing-Media@master/Screenshots/dungeons.png)
 
 * Every dungeon with its answer next to it, filtered to the ones around your level by default.
-* Other filters: only the ones you're ready for, only the ones with quests to get, only the ones with class quests, or all of them.
+* Other filters: only the ones you're ready for, only the ones with quests to get, only the ones with class quests, the ones you've finished, or all of them.
 * A search box that takes dungeon names, quest names, or the short names we're all used to (bfd, sfk, rol...).
-* Click a dungeon to see its quests sorted by what needs doing: the ones you're missing up top, the stuff already in your log below, and anything you've finished at the bottom.
+* Click a dungeon to see its quests sorted by what needs doing: the ones you're missing up top, the stuff already in your log below, chains that carry on after the run under their own heading, and anything you've finished at the bottom.
 * Every missing quest says, in simple language, what to do about it: who gives it, which item starts it, and what drops that item, or which step of a chain you're on and what the next one is.
 * Quests that are part of a chain are tagged, and hovering one shows you the whole chain and where you are in it.
 * Class quests are tagged too, and you can choose whether they count toward your answer.
@@ -54,7 +55,8 @@ That's it. Everything below is just ways to get from "not ready" to "ready" with
 * One button that plans your whole trip: every quest to pick up, every chain step, every objective, in an order that makes sense, with the dungeon entrance as the last stop.
 * It points you to each stop and moves on to the next one by itself as you go.
 * Uses Shortest Path Forever if you have it for proper turn-by-turn routes, TomTom if you have that, or the game's own map pin if you have neither.
-* It pauses while you're inside the dungeon, then picks back up afterwards to walk you through your turn-ins.
+* It pauses while you're inside the dungeon, then picks back up afterwards to walk you through your turn-ins and any chain steps that carry on outside.
+* It remembers where you were if you /reload or log out.
 
 **The Roster tab**
 
@@ -72,6 +74,8 @@ That's it. Everything below is just ways to get from "not ready" to "ready" with
 * See where your whole group stands, quest by quest, if they run Worth Preparing too.
 * Sharing is off until you turn it on, and it only goes to the group you're in. Nothing is posted in any chat channel.
 * A Share button hands out every quest in your log that someone in the group needs, one at a time.
+* Missing something a groupmate has? Ask them: they get a small popup once they're out of combat and out of the dungeon, and one click shares it all.
+* Hover anyone's cell to see exactly what's left for them, and what comes next in a chain.
 * In a raid, it shows your subgroup by default, or the whole raid if you'd rather.
 
 **Everything else**

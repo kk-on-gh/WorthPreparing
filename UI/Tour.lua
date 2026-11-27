@@ -17,7 +17,7 @@ ns.TOURS = {
 		{
 			tab = "dungeons", target = "dungeons.list", side = "right", also = "dungeons.filter", alsoSide = "right",
 			title = "Every dungeon, one verdict",
-			text = "Each dungeon says where you stand at a glance: Ready, how many quests you're missing, Too low, or Done.\n\nThe dropdown picks which dungeons to list: around your level, the ones you're ready for, ones with quests to get, ones with a class quest for you, or all of them. The search box below it finds any dungeon by name, short name (bfd, zf) or one of its quests.",
+			text = "Each dungeon says where you stand at a glance: Ready, how many quests you're missing, Too low, Continued (a chain carries on after the run) or Done.\n\nThe dropdown picks which dungeons to list: around your level, the ones you're ready for, ones with quests to get, ones with a class quest for you, the ones you've finished, or all of them. The search box below it finds any dungeon by name, short name (bfd, zf) or one of its quests.",
 		},
 		{
 			tab = "dungeons", target = "dungeons.verdict", side = "below", hook = "showcase",
@@ -27,12 +27,12 @@ ns.TOURS = {
 		{
 			tab = "dungeons", target = "dungeons.quests", side = "left",
 			title = "Its quests",
-			text = "Grouped by what's left to do: get before going in, turn in, picked up inside, in your log, not yet (level too low) and done.\n\nEach one says what's next, chains included. Hover for its objective and notes, click to open it in DungeonJournal, and Go puts a waypoint on it.",
+			text = "Grouped by what's left to do: get before going in, turn in, picked up inside, in your log, after the run, not yet (level too low) and done.\n\nEach one says what's next, chains included. Hover for its objective and notes, click to open it in DungeonJournal, and Go puts a waypoint on it.",
 		},
 		{
 			tab = "dungeons", target = "dungeons.guide", side = "below",
 			title = "Guide Me",
-			text = "Plans the whole trip: every quest you still need, each chain's later steps in order, then the dungeon's entrance. It pauses while you're inside, and after the run it takes you to the turn-ins.\n\nWith Shortest Path Forever or TomTom, it plots every stop and guides you along.",
+			text = "Plans the whole trip: every quest you still need, each chain's later steps in order, then the dungeon's entrance. It pauses while you're inside, and after the run it takes you to the turn-ins and any chain steps that carry on outside.\n\nWith Shortest Path Forever or TomTom, it plots every stop and guides you along.",
 		},
 		{
 			tab = "dungeons", target = "dungeons.character", side = "right",
@@ -42,12 +42,12 @@ ns.TOURS = {
 		{
 			tab = "roster", target = "roster.grid", side = "center",
 			title = "Roster",
-			text = "Every character against every dungeon, side by side: who's ready, who's missing what, who has turn-ins waiting.\n\nHover a cell for the details, click it to open that character's view of that dungeon. Characters picks who shows; right-click a name to hide or forget one.",
+			text = "Every character against every dungeon, side by side: who's ready, who's missing what, who has turn-ins waiting.\n\nHover a cell for the details, click it to open that character's view of that dungeon. 'Characters' picks who shows; right-click a name to hide or forget one.",
 		},
 		{
 			tab = "party", target = "party.share", side = "below",
 			title = "Party",
-			text = "Your group's dungeon quests side by side, for everyone in it who shares theirs. Tick the box to share yours (it's off until you do); it only ever goes to your group.\n\nPick a dungeon to see each quest for each person, and Share hands out what you have that they can take right now, one quest at a time as each is answered.",
+			text = "Your group's dungeon quests side by side, for everyone in it who shares theirs. Tick the box to share yours (it's off until you do); it only ever goes to your group.\n\nPick a dungeon to see each quest for each person, and Share hands out what you have that they can take right now, one quest at a time as each is answered.\n\nMissing something they have? Ask sends them a small request, and one click on their end shares it all.",
 		},
 		{
 			tab = "options", box = "Guide", side = "below",
