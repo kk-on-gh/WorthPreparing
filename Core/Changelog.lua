@@ -3,6 +3,30 @@ local ns = WorthPreparing
 -- mirrors CHANGELOG.md, newest first. the game can't read that file
 ns.CHANGELOG = {
 	{
+		version = "0.2", date = "2026-11-27", shipped = true,
+		sections = {
+			{ heading = "Highlights", items = {
+				"Guide Me has its own small window: the next stop, how far, and what to do there, up the whole way.",
+				"Skip a stop you don't want this trip.",
+				"Things you have to grab before going in (Blueleaf Tubers' crate and command stick) now count, and Guide Me stops for them.",
+			}},
+			{ heading = "Added", items = {
+				"A small Guide Me window that stays up while you're guided: the next stop, where it is, how far, \"Stop 4 of 5\", and Map, Open, Skip and Stop buttons. Drag and resize it anywhere. Closed it? \"Show guide window\" on the dungeon's page brings it back.",
+				"An icon for each stop: ! to pick up, ? to turn in, a bag to collect, a sword to kill, a pin to go somewhere, a portal for the entrance.",
+				"With Shortest Path Forever, the window also says how to get there (\"Now: Take the flight path to Orgrimmar\").",
+				"Skip: leave the next stop's quest out of a Guide Me trip and move on. Undo skip brings it back. The dungeon still counts it as missing.",
+			}},
+			{ heading = "Changed", items = {
+				"Guide Me counts the whole trip (\"Stop 4 of 5\") instead of only the stops left, and says clearly when the next stop is the entrance itself, in case you're not running it right away.",
+				"Map buttons zoom in on the spot and mark it, on OpenMap's stitched map too.",
+			}},
+			{ heading = "Fixed", items = {
+				"Quests that need things grabbed before going in (Blueleaf Tubers' Crate with Holes, Command Stick and Owner's Manual, and a few in Uldaman) counted as ready as soon as you had the quest, and Guide Me moved on without them. The quest now says what to pick up until it's in your bags, and Guide Me stops for each one.",
+				"A Guide Me that had finished came back after every reload.",
+			}},
+		},
+	},
+	{
 		version = "0.1.1", date = "2026-11-26", shipped = true,
 		sections = {
 			{ heading = "Added", items = {

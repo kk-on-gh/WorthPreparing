@@ -230,7 +230,7 @@ local function waypointOptions()
 end
 
 local function buildGuideBox(parent, y)
-	local height = 92
+	local height = 116
 	local box = createSectionBox(parent, y, height, "Guide")
 	local settings = ns.GetSettings()
 
@@ -251,6 +251,11 @@ local function buildGuideBox(parent, y)
 		settings.announceOnEnter = checked
 	end, "A note in your own chat window when you walk into a dungeon you still have quests to get for. "
 		.. "It's never sent to your group or anyone else.")
+	buildCheckbox(box, 10, -84, "Show a small next-stop window while Guide Me runs", settings.guideWindow, function(checked)
+		settings.guideWindow = checked
+		ns.RefreshAll()
+	end, "A small window with the next stop, where it is and how far, that stays up while you're being guided. "
+		.. "Drag it anywhere. Closing it hides it for that trip; /wprep guide brings it back.")
 	return y - height - 6
 end
 

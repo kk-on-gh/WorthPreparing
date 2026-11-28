@@ -233,6 +233,87 @@ function W.ZoneName(spot)
 	return info and info.name
 end
 
+-- a pulsing ring on the world map at one spot; stays the same size as the map zooms
+local marker
+
+-- OpenMap (one stitched map of every zone) moves its own view; its public API, when it's showing
+local function openMap()
+	local api = _G.OpenMapAPI
+	if type(api) == "table" and api.IsStitched and api.WorldFromMap and api.MapFromWorld and api.IsStitched() then
+		return api
+	end
+end
+
+local function showMarker(spot)
+	local map = WorldMapFrame
+	local canvas = map and map.GetCanvas and map:GetCanvas()
+	if not canvas then
+		return
+	end
+	if not marker then
+		marker = CreateFrame("Frame", nil, canvas)
+		marker:SetSize(32, 32)
+		marker:SetFrameStrata("HIGH")
+		local ring = marker:CreateTexture(nil, "OVERLAY")
+		ring:SetAllPoints()
+		ring:SetTexture("Interface\\AddOns\\" .. ns.name .. "\\Media\\Circle.png")
+		ring:SetVertexColor(1, 0.82, 0.2, 0.55)
+		local dot = marker:CreateTexture(nil, "OVERLAY", nil, 1)
+		dot:SetSize(10, 10)
+		dot:SetPoint("CENTER")
+		dot:SetTexture("Interface\\AddOns\\" .. ns.name .. "\\Media\\Circle.png")
+		dot:SetVertexColor(1, 0.9, 0.3, 1)
+		marker.ring = ring
+		local t = 0
+		marker:SetScript("OnUpdate", function(self, elapsed)
+			-- gone once the map closes or shows somewhere else
+			if not map:IsShown() then
+				self:Hide()
+				return
+			end
+			-- where it sits on the canvas: on OpenMap, measured from whichever map is underneath now
+			local cx, cy = self.x, self.y
+			local stitched = openMap()
+			if stitched and self.u then
+				local host = map.GetMapID and map:GetMapID()
+				cx, cy = nil, nil
+				if host then
+					cx, cy = stitched.MapFromWorld(host, self.u, self.v)
+				end
+				if not cx then
+					self:SetAlpha(0)
+					return
+				end
+				self:SetAlpha(1)
+			elseif map.GetMapID and map:GetMapID() ~= self.mapID then
+				self:Hide()
+				return
+			end
+			t = t + elapsed
+			local pulse = 0.5 + 0.5 * math.sin(t * 4)
+			self.ring:SetAlpha(0.35 + 0.5 * pulse)
+			local scale = map.GetCanvasScale and map:GetCanvasScale() or 1
+			if scale and scale > 0 then
+				self:SetScale(1 / scale)
+			end
+			local w, h = canvas:GetSize()
+			local s = self:GetScale()
+			self:ClearAllPoints()
+			self:SetPoint("CENTER", canvas, "TOPLEFT", cx * w / s, -cy * h / s)
+		end)
+	end
+	marker:SetParent(canvas)
+	marker.mapID, marker.x, marker.y = spot.mapID, spot.x, spot.y
+	local stitched = openMap()
+	marker.u, marker.v = nil, nil
+	if stitched then
+		marker.u, marker.v = stitched.WorldFromMap(spot.mapID, spot.x, spot.y)
+	end
+	marker:SetAlpha(1)
+	marker:Show()
+end
+
+-- the world map, zoomed in on a spot and marked
 function W.OpenMap(spot)
 	if OpenWorldMap then
 		OpenWorldMap(spot.mapID)
@@ -240,4 +321,27 @@ function W.OpenMap(spot)
 		ShowUIPanel(WorldMapFrame)
 		WorldMapFrame:SetMapID(spot.mapID)
 	end
+	if not (spot.x and spot.y) then
+		return
+	end
+	-- a moment later: the map needs its size, and OpenMap settles on the zone first
+	C_Timer.After(0.1, function()
+		local map = WorldMapFrame
+		if not (map and map:IsShown()) then
+			return
+		end
+		local stitched = openMap()
+		local u, v
+		if stitched then
+			u, v = stitched.WorldFromMap(spot.mapID, spot.x, spot.y)
+		end
+		if u and stitched.ShowWorld then
+			-- closer than you were, about twice the zoom
+			local _, _, now = stitched.GetView()
+			pcall(stitched.ShowWorld, u, v, math.min(48, math.max(16, (now or 8) * 2)))
+		elseif map.PanAndZoomTo then
+			pcall(map.PanAndZoomTo, map, spot.x, spot.y)
+		end
+		pcall(showMarker, spot)
+	end)
 end

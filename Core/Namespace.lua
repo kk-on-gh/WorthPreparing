@@ -18,6 +18,7 @@ ns.Defaults = {
 		listFilter = "level",
 		showDone = true,
 		announceOnEnter = true,
+		guideWindow = true,
 		waypoints = "auto",
 		showArt = true,
 		showPatchNotesOnUpdate = true,

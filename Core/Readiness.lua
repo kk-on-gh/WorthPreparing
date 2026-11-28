@@ -120,6 +120,7 @@ local function afterRow(row, quest, chain, insideAt)
 	else
 		row.afterTitle = quest.name .. ": " .. verb .. name
 	end
+	row.afterKind = J.InLog(id) and (J.Finished(id) and "turnin" or "objective") or "pickup"
 	if J.InLog(id) and J.Finished(id) then
 		row.text = "After the run: turn in " .. name .. (details.turnin and (" to " .. details.turnin) or "")
 		row.target = J.TurnInSpot(details, id)
@@ -163,6 +164,21 @@ local function evaluateQuest(quest, dungeonName, level)
 		end
 		if pastDungeon then
 			return afterRow(row, quest, chain, insideAt)
+		end
+		-- picked up, but the things to grab next to it aren't in your bags yet (your own character only)
+		if not J.Character() and not J.Finished(quest.id) then
+			local items = J.MissingRouteItems(quest)
+			if items[1] then
+				local names = {}
+				for i, item in ipairs(items) do
+					names[i] = item.name .. (item.count > 1 and (" (" .. J.ItemCount(item.itemID) .. "/" .. item.count .. ")") or "")
+				end
+				local list = #names > 1 and (table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]) or names[1]
+				row.state, row.routeItems = "missing", items
+				row.text = "Pick up the " .. list .. (items[1].place and (" in " .. items[1].place) or "") .. " before going in"
+				row.target = items[1].spot
+				return row
+			end
 		end
 		row.state = "have"
 		row.text = J.Finished(quest.id) and "In your log, ready to turn in" or "In your log"

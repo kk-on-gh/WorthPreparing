@@ -130,7 +130,11 @@ frame:SetScript("OnEvent", function(_, event, arg1)
 	end
 
 	if event == "BAG_UPDATE_DELAYED" then
-		-- a looted item can tick off a guide stop before the quest log notices
+		-- a looted item can tick off a guide stop before the quest log notices, or an item to grab on the way
+		if ns.Journal.RouteItemsInLog() then
+			ns.Readiness.Invalidate()
+			ns.RefreshAll()
+		end
 		ns.UpdateGuideSoon()
 		return
 	end

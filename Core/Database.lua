@@ -19,6 +19,11 @@ function ns.InitDatabase()
 	end
 	fillDefaults(WorthPreparingDB, ns.Defaults)
 	ns.db = WorthPreparingDB
+	-- 0.2: the Guide Me window is on for everyone once, test builds' "off" included; after that it's your call
+	if not ns.db.guideWindowOn then
+		ns.db.guideWindowOn = true
+		ns.db.settings.guideWindow = true
+	end
 end
 
 function ns.GetSettings()

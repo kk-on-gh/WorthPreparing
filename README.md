@@ -57,6 +57,10 @@ That's it. Everything below is just ways to get from "not ready" to "ready" with
 * Uses Shortest Path Forever if you have it for proper turn-by-turn routes, TomTom if you have that, or the game's own map pin if you have neither.
 * It pauses while you're inside the dungeon, then picks back up afterwards to walk you through your turn-ins and any chain steps that carry on outside.
 * It remembers where you were if you /reload or log out.
+* A small window keeps the next stop in view while you go: what to do there (with an icon for each), where it is, how far, and "Stop 4 of 5". With Shortest Path Forever, it also tells you how to get there.
+* It stops for anything you have to grab before going in, like the crate and command stick for Blueleaf Tubers.
+* Don't want a stop? Skip it for this trip.
+* It tells you clearly when the next stop is the dungeon itself, so you don't ride there on autopilot when you're done preparing.
 
 **The Roster tab**
 

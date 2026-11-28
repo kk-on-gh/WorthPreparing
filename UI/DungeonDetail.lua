@@ -293,6 +293,26 @@ local function refreshHeader(dungeon, result)
 		or (result.verdict == "ready" and ns.Journal.EntranceSpot(dungeon) ~= nil))))
 	setPulsing(header.guide, guiding)
 	header.entrance:SetEnabled(ns.Journal.EntranceSpot(dungeon) ~= nil)
+	local trip = guiding and ns.Guide.Progress()
+	header.skip:SetShown(guiding and not viewing and not ns.Guide.Paused())
+	header.skip:SetEnabled(ns.Guide.CanSkip())
+	header.undo:SetShown(trip and trip.skipped > 0 and not viewing or false)
+	header.window:SetShown(guiding and not viewing and ns.GuideWindowClosed and ns.GuideWindowClosed() or false)
+	-- the verdict stops short of whichever buttons are showing beside it
+	header.verdict:ClearAllPoints()
+	header.verdict:SetPoint("LEFT", header.dot, "RIGHT", 8, 0)
+	local edge = (header.undo:IsShown() and header.undo) or (header.skip:IsShown() and header.skip) or nil
+	if edge then
+		header.verdict:SetPoint("RIGHT", edge, "LEFT", -8, 0)
+	else
+		header.verdict:SetPoint("RIGHT", header, "RIGHT", -10, 0)
+	end
+	header.verdict:SetWordWrap(false)
+	header.counts:ClearAllPoints()
+	header.counts:SetPoint("TOPLEFT", header.dot, "BOTTOMLEFT", 0, -8)
+	header.counts:SetPoint("RIGHT", header.window:IsShown() and header.window or header, header.window:IsShown() and "LEFT" or "RIGHT",
+		header.window:IsShown() and -8 or -10, 0)
+	header.counts:SetWordWrap(false)
 
 	local status = ""
 	if viewing then
@@ -313,8 +333,14 @@ local function refreshHeader(dungeon, result)
 			elseif ns.Route.Fetching() then
 				trip = "  \124\124  working out travel times"
 			end
-			status = "Stop 1 of " .. #route.stops .. ": " .. target.title
-				.. ((target.spot.label and ("  (" .. target.spot.label .. ")")) or "")
+			local progress = ns.Guide.Progress() or { index = 1, total = #route.stops }
+			local title = target.arrive and (ns.Guide.ReadyForDoor() and ns.ColorText("You're ready! Next stop: the entrance itself", ns.COLORS.ready)
+				or "Next stop: the entrance (the rest is skipped)") or target.title
+			if progress.skipped and progress.skipped > 0 then
+				title = title .. "  \124\124  " .. progress.skipped .. " skipped"
+			end
+			status = "|T" .. ns.Guide.StopIcon(target) .. ":14:14|t Stop " .. progress.index .. " of " .. progress.total .. ": " .. title
+				.. ((not target.arrive and target.spot.label and ("  (" .. target.spot.label .. ")")) or "")
 				.. (distance and ("  " .. distance) or "")
 				.. trip
 				.. (backend and ("  \124\124  via " .. ns.Waypoints.BackendLabel(backend)) or "  (no waypoint addon took it)")
@@ -541,6 +567,24 @@ local function buildHeader(parent)
 		.. "Moves on by itself as you pick them up. Uses Shortest Path Forever, TomTom or the game's waypoint (Options).")
 	header.guide:SetPoint("TOPRIGHT", -10, -10)
 	ns.RegisterTourTarget("dungeons.guide", header.guide)
+
+	header.skip = ns.CreateButton(header, "Skip stop", 100, 22, function()
+		ns.Guide.SkipNext()
+	end, "Leaves the next stop's quest out of this trip (its later steps and turn-in too) and moves on. "
+		.. "The dungeon still counts it as missing. Undo skip brings it back.")
+	header.skip:SetPoint("TOPRIGHT", header.guide, "BOTTOMRIGHT", 0, -4)
+	header.skip:Hide()
+	ns.RegisterTourTarget("dungeons.skip", header.skip)
+	header.undo = ns.CreateButton(header, "Undo skip", 90, 22, function()
+		ns.Guide.UndoSkips()
+	end, "Puts every quest you skipped this trip back in.")
+	header.undo:SetPoint("RIGHT", header.skip, "LEFT", -6, 0)
+	header.undo:Hide()
+	header.window = ns.CreateButton(header, "Show guide window", 130, 22, function()
+		ns.ShowGuideWindow()
+	end, "Brings back the small Guide Me window with the next stop.")
+	header.window:SetPoint("TOPRIGHT", header.skip, "BOTTOMRIGHT", 0, -4)
+	header.window:Hide()
 	ns.RegisterTourTarget("dungeons.verdict", header)
 
 	header.entrance = ns.CreateButton(header, "Entrance", 80, 22, function()

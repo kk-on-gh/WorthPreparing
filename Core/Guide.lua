@@ -11,6 +11,36 @@ local paused -- inside the guided dungeon
 local plan -- { stops = ordered, finish = stop?, keys = set, total, refined, token }
 local token = 0
 
+local done = 0 -- stops finished this trip, for "Stop 4 of 5"
+local skipped = {} -- dungeon quest id -> its name: left out of this trip (Skip)
+local skippedStops = 0 -- stops those skips are hiding right now
+
+-- WorthPreparingDB.guides[character key] = the dungeon being guided to; guideDone = its progress
+local function remember(name)
+	local key = ns.Characters.CurrentKey()
+	if key and ns.db then
+		ns.db.guides = ns.db.guides or {}
+		ns.db.guides[key] = name
+		ns.db.guideDone = ns.db.guideDone or {}
+		ns.db.guideDone[key] = name and done or nil
+		ns.db.guideSkipped = ns.db.guideSkipped or {}
+		ns.db.guideSkipped[key] = name and next(skipped) and skipped or nil
+	end
+end
+
+local function saveDone()
+	local key = ns.Characters.CurrentKey()
+	if key and ns.db and ns.db.guides and ns.db.guides[key] then
+		ns.db.guideDone = ns.db.guideDone or {}
+		ns.db.guideDone[key] = done
+	end
+end
+
+function G.Saved()
+	local key = ns.Characters.CurrentKey()
+	return key and ns.db and ns.db.guides and ns.db.guides[key] or nil
+end
+
 local function stepName(step)
 	return step.name or J.StepDetails(step.id).name or ("Quest " .. tostring(step.id))
 end
@@ -43,6 +73,11 @@ local function rowTitle(row)
 end
 
 local choiceEnd = J.ChoiceEnd
+
+-- an objective stop: a sword when it's all killing
+local function objectiveKind(questID, details)
+	return J.IsKill(questID, details) and "kill" or "objective"
+end
 
 -- a chain step in your log with work left outside: one stop per objective not done yet that has a spot
 local function workGoals(row)
@@ -81,7 +116,7 @@ local function buildStops(dungeon)
 	if result.verdict == "turnin" or result.verdict == "after" then
 		for _, row in ipairs(result.rows) do
 			if row.state == "turnin" and row.target then
-				add({ key = "t" .. row.quest.id, spot = row.target, title = rowTitle(row), row = row,
+				add({ key = "t" .. row.quest.id, spot = row.target, title = rowTitle(row), row = row, kind = "turnin",
 					questID = row.step and row.step.id or row.quest.id })
 			elseif row.state == "after" then
 				local spot = row.target
@@ -90,26 +125,51 @@ local function buildStops(dungeon)
 				end
 				if spot then
 					add({ key = "a" .. tostring(row.afterID) .. ":" .. (row.target and (row.target.kind or "spot") or "poi"),
-						spot = spot, title = rowTitle(row), row = row, questID = row.afterID })
+						spot = spot, title = rowTitle(row), row = row, questID = row.afterID,
+						kind = (row.afterKind == "objective" or not row.afterKind)
+							and objectiveKind(row.afterID, row.afterID == row.quest.id and row.quest or J.StepDetails(row.afterID))
+							or row.afterKind })
 				end
 			end
 		end
 		return stops, nil, result
 	end
 
+	-- the things to grab next to a quest giver, after picking the quest up
+	local function itemStops(quest, title, afterKey)
+		local items = J.InLog(quest.id) and J.MissingRouteItems(quest) or (not J.TurnedIn(quest.id) and J.RoutePickups(quest)) or {}
+		for _, item in ipairs(items) do
+			if J.ItemCount(item.itemID) < item.count then
+				add({ key = "i" .. item.itemID, spot = item.spot, questID = quest.id, kind = "item",
+					title = title .. ": pick up the " .. item.name .. (item.count > 1 and (" (" .. J.ItemCount(item.itemID) .. "/" .. item.count .. ")") or ""),
+					afterKey = afterKey })
+			end
+		end
+	end
+
 	for _, row in ipairs(result.rows) do
 		local goals = row.state == "missing" and workGoals(row) or nil
-		if row.state == "missing" and (row.target or goals) then
+		if row.routeItems then
+			itemStops(row.quest, row.name)
+		elseif row.state == "missing" and (row.target or goals) then
 			local quest = row.quest
 			local firstID = row.step and row.step.id or quest.id
 			local prev
 			if goals then
 				for _, goal in ipairs(goals) do
-					prev = add({ key = "g" .. goal.key, spot = goal.spot, title = goalTitle(row, goal), row = row, questID = firstID })
+					prev = add({ key = "g" .. goal.key, spot = goal.spot, title = goalTitle(row, goal), row = row, questID = firstID,
+						kind = goal.item and "item" or objectiveKind(firstID, J.StepDetails(firstID)) })
 				end
 			else
-				prev = add({ key = (row.step and "s" or "q") .. firstID .. ":" .. (row.target.kind or "pickup"),
-					spot = row.target, title = rowTitle(row), row = row, questID = firstID })
+				local kind = row.target.kind
+				prev = add({ key = (row.step and "s" or "q") .. firstID .. ":" .. (kind or "pickup"),
+					spot = row.target, title = rowTitle(row), row = row, questID = firstID,
+					kind = kind == "turnin" and "turnin"
+						or kind == "objective" and objectiveKind(firstID, row.step and J.StepDetails(firstID) or quest)
+						or (row.routeItems and "item") or "pickup" })
+				if not row.step then
+					itemStops(quest, row.name, prev)
+				end
 			end
 			if row.step and row.chainIndex then
 				local chain = J.ChainOf(quest.id)
@@ -138,15 +198,16 @@ local function buildStops(dungeon)
 						break
 					end
 					prev = add({ key = "s" .. step.id .. ":pickup", spot = spot, title = stepTitle(row.name, step),
-						row = row, questID = step.id, afterKey = prev })
+						row = row, questID = step.id, afterKey = prev, kind = "pickup" })
 					i = choiceEnd(chain, i) + 1
 				end
 				local need = tonumber(quest.requires)
 				if complete and not afterRun and not (need and level < need) and not J.PickupInside(quest, dungeon.name) then
 					local spot = J.StartSpot(quest.id, quest)
 					if spot then
-						add({ key = "q" .. quest.id .. ":pickup", spot = spot, title = row.name, row = row,
-							questID = quest.id, afterKey = prev })
+						local key = add({ key = "q" .. quest.id .. ":pickup", spot = spot, title = row.name, row = row,
+							questID = quest.id, afterKey = prev, kind = "pickup" })
+						itemStops(quest, row.name, key)
 					end
 				end
 			end
@@ -156,9 +217,14 @@ local function buildStops(dungeon)
 	local finish
 	local door = J.EntranceSpot(dungeon)
 	if door then
-		finish = { key = "door", spot = door, title = dungeon.name .. " entrance", arrive = true }
+		finish = { key = "door", spot = door, title = dungeon.name .. " entrance", arrive = true, kind = "entrance" }
 	end
 	return stops, finish, result
+end
+
+-- every stop belongs to one dungeon quest: skipping one skips that quest's whole thread
+local function stopQuest(stop)
+	return stop.row and stop.row.quest and stop.row.quest.id or stop.questID
 end
 
 local function routeList()
@@ -182,7 +248,16 @@ local function apply(previousFirst)
 	local first = list[1]
 	if first and first.key ~= previousFirst then
 		local where = first.spot.label or ns.Waypoints.ZoneName(first.spot) or ""
-		ns.Print("Next: " .. first.title .. (where ~= "" and (" (" .. where .. ")") or ""))
+		if first.arrive and skippedStops > 0 then
+			ns.Print("Everything else for " .. active .. " is done or skipped. The next stop is the entrance itself."
+				.. " Stop Guide if you're not running it now.")
+		elseif first.arrive then
+			-- prepping's done: easy to miss and ride on to the door on autopilot
+			ns.Print(ns.ColorText("You're ready for " .. active .. "!", ns.COLORS.ready)
+				.. " The next stop is the entrance itself. Stop Guide if you're not running it now.")
+		else
+			ns.Print("Next: " .. first.title .. (where ~= "" and (" (" .. where .. ")") or ""))
+		end
 	end
 	if not backend and first then
 		ns.Print("No waypoint addon could take the route, so open the map from the list.")
@@ -250,6 +325,10 @@ function G.Update()
 	for _, here in ipairs((J.DungeonsForInstance())) do
 		if here.name == active then
 			if not paused then
+				if plan and plan.finish then
+					done = done + 1
+					saveDone()
+				end
 				paused = true
 				plan = nil
 				ns.Route.CancelFetch()
@@ -264,11 +343,38 @@ function G.Update()
 	paused = false
 
 	local stops, finish, result = buildStops(dungeon)
-	if #stops == 0 and not (finish and result.verdict == "ready") then
+	-- stops that dropped out since the last plan are done (skipped ones aren't: they're still there)
+	if plan then
+		local now = {}
+		for _, stop in ipairs(stops) do
+			now[stop.key] = true
+		end
+		for _, stop in ipairs(plan.stops) do
+			if not now[stop.key] then
+				done = done + 1
+			end
+		end
+		saveDone()
+	end
+	-- leave out what you skipped; with nothing else left before the run, on to the door
+	local kept = {}
+	skippedStops = 0
+	for _, stop in ipairs(stops) do
+		if skipped[stopQuest(stop)] then
+			skippedStops = skippedStops + 1
+		else
+			kept[#kept + 1] = stop
+		end
+	end
+	stops = kept
+	local goAnyway = skippedStops > 0 and result.verdict == "missing"
+	if #stops == 0 and not (finish and (result.verdict == "ready" or goAnyway)) then
 		plan = nil
 		ns.Route.CancelFetch()
 		ns.Waypoints.Clear()
-		if result.verdict == "missing" or result.verdict == "turnin" or result.verdict == "after" then
+		if skippedStops > 0 then
+			ns.Print(active .. ": nothing left but what you skipped. Guide finished.")
+		elseif result.verdict == "missing" or result.verdict == "turnin" or result.verdict == "after" then
 			ns.Print(active .. ": the quests left have no known location. See the list for where they are.")
 		else
 			ns.Print(active .. ": nothing left to do. Guide finished.")
@@ -284,8 +390,13 @@ function G.Update()
 	-- only stops done since the plan: keep its order
 	local onlyRemoved = plan ~= nil and (plan.finish and plan.finish.key) == (finish and finish.key)
 	if onlyRemoved then
+		-- against what's in the plan now: a skip trims it, and undoing must bring those back
+		local current = {}
+		for _, stop in ipairs(plan.stops) do
+			current[stop.key] = true
+		end
 		for _, stop in ipairs(stops) do
-			if not plan.keys[stop.key] then
+			if not current[stop.key] then
 				onlyRemoved = false
 				break
 			end
@@ -309,19 +420,6 @@ function G.Update()
 	replan(dungeon, stops, finish, previousFirst)
 end
 
--- WorthPreparingDB.guides[character key] = the dungeon being guided to
-local function remember(name)
-	local key = ns.Characters.CurrentKey()
-	if key and ns.db then
-		ns.db.guides = ns.db.guides or {}
-		ns.db.guides[key] = name
-	end
-end
-
-function G.Saved()
-	local key = ns.Characters.CurrentKey()
-	return key and ns.db and ns.db.guides and ns.db.guides[key] or nil
-end
 
 -- after login, once the quest log has loaded: carry on with the guide you had going
 function G.ResumeSaved()
@@ -334,12 +432,23 @@ function G.ResumeSaved()
 		remember(nil)
 		return
 	end
+	-- finished while you were away: just forget it
+	local stops, finish, result = buildStops(dungeon)
+	if #stops == 0 and not (finish and result.verdict == "ready") then
+		remember(nil)
+		ns.Debug.Log("guide", name .. " had nothing left at login, forgotten")
+		return
+	end
 	ns.Debug.Log("guide", "resumed " .. name .. " after login")
+	local key = ns.Characters.CurrentKey()
+	local resumeDone = ns.db.guideDone and ns.db.guideDone[key] or 0
+	local resumeSkipped = ns.db.guideSkipped and ns.db.guideSkipped[key] or nil
 	ns.Print("Guide Me picked up where you left off: " .. name .. ". Stop Guide on its page ends it.")
-	G.Start(dungeon)
+	G.Start(dungeon, resumeDone, resumeSkipped)
 end
 
-function G.Start(dungeon)
+function G.Start(dungeon, resumeDone, resumeSkipped)
+	done, skipped, skippedStops = resumeDone or 0, resumeSkipped or {}, 0
 	remember(dungeon.name)
 	active, paused, plan = dungeon.name, false, nil
 	G.Update()
@@ -348,7 +457,7 @@ end
 
 function G.Stop()
 	remember(nil)
-	active, paused, plan = nil, false, nil
+	active, paused, plan, done, skipped, skippedStops = nil, false, nil, 0, {}, 0
 	ns.Route.CancelFetch()
 	ns.Waypoints.Clear()
 	ns.RefreshAll()
@@ -360,6 +469,78 @@ end
 
 function G.Active()
 	return active
+end
+
+-- what kind of stop, as an icon: ! to pick up, ? to turn in, a bag to collect, a sword to kill, a map to go and do
+local ICON_PATH = "Interface\\AddOns\\WorthPreparing\\Media\\Icons\\"
+local ICONS = {
+	pickup = ICON_PATH .. "Pickup.png",
+	turnin = ICON_PATH .. "Turnin.png",
+	item = ICON_PATH .. "Bag.png",
+	kill = ICON_PATH .. "Sword.png",
+	objective = ICON_PATH .. "Pin.png",
+	entrance = ICON_PATH .. "Portal.png",
+}
+
+function G.StopIcon(stop)
+	return stop and ICONS[stop.kind or "pickup"] or ICONS.objective
+end
+
+-- { index, total, skipped } across the whole trip (finished and skipped stops included), or nil
+function G.Progress()
+	if not plan then
+		return nil
+	end
+	local left = #routeList()
+	local count = 0
+	for _ in pairs(skipped) do
+		count = count + 1
+	end
+	return { index = done + skippedStops + 1, total = done + skippedStops + left, skipped = count }
+end
+
+-- the door is next with nothing skipped: really ready
+function G.ReadyForDoor()
+	return G.NextIsEntrance() and skippedStops == 0
+end
+
+-- the next stop can be skipped: anything but the door, while not paused
+function G.CanSkip()
+	local first = not paused and plan and routeList()[1] or nil
+	return first ~= nil and first.arrive ~= true
+end
+
+-- Skip: leave the next stop's quest out of this trip (its later steps, items and turn-in too)
+function G.SkipNext()
+	if not G.CanSkip() then
+		return
+	end
+	local first = routeList()[1]
+	local id = stopQuest(first)
+	if not id then
+		return
+	end
+	skipped[id] = (first.row and first.row.name) or J.QuestName(id)
+	remember(active)
+	ns.Debug.Log("guide", "skipped " .. tostring(skipped[id]))
+	ns.Print("Skipped " .. skipped[id] .. " for this trip. Undo skip brings it back.")
+	G.Update()
+end
+
+function G.UndoSkips()
+	if not next(skipped) then
+		return
+	end
+	skipped = {}
+	remember(active)
+	ns.Debug.Log("guide", "skips undone")
+	G.Update()
+end
+
+-- the next stop is the dungeon's door: you're done preparing
+function G.NextIsEntrance()
+	local first = plan and routeList()[1]
+	return first ~= nil and first.arrive == true
 end
 
 function G.Target()

@@ -4,6 +4,7 @@ local HELP = {
 	"/wprep: open or close the window",
 	"/wprep check: where you stand for every dungeon at your level (or the one you're in)",
 	"/wprep check <dungeon>: one dungeon in detail, by name or short name (bfd, sfk, zf...)",
+	"/wprep guide: show the Guide Me window again",
 	"/wprep options: open the options",
 	"/wprep minimap: show or hide the minimap icon",
 	"/wprep debug: a report to copy and send along with a bug report",
@@ -30,6 +31,8 @@ SlashCmdList.WORTHPREPARING = function(msg)
 		else
 			ns.PrintSummary()
 		end
+	elseif cmd == "guide" then
+		ns.ShowGuideWindow()
 	elseif cmd == "options" or cmd == "config" then
 		ns.SelectOptionsTab()
 	elseif cmd == "debug" then
@@ -37,7 +40,9 @@ SlashCmdList.WORTHPREPARING = function(msg)
 	elseif cmd == "demo" then
 		-- internal: pretend characters (Roster), group (Party) or raid, until /reload; again to clear
 		local kind = rest:lower()
-		if kind == "request" then
+		if kind == "icons" then
+			ns.ShowIconPreview()
+		elseif kind == "request" then
 			ns.Party.DemoRequest()
 		elseif kind == "party" or kind == "raid" then
 			if ns.Party.ToggleDemo(kind) then

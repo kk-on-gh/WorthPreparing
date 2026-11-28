@@ -458,6 +458,9 @@ local refreshPending = false
 
 local function refreshAllNow()
 	refreshPending = false
+	if ns.RefreshGuideWindow then
+		ns.RefreshGuideWindow()
+	end
 	if not ns.IsMainWindowShown() then
 		return
 	end

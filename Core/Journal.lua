@@ -609,6 +609,33 @@ local function objectives(questID)
 	return ok and type(list) == "table" and list or {}
 end
 
+-- a quest that's all killing: by the game's objective types when it's in your log, else by its wording
+local KILL_WORDS = { "^kill ", "^slay ", "^defeat ", "^destroy ", "^hunt ", " slain", " killed" }
+
+function J.IsKill(questID, details)
+	local list = objectives(questID)
+	if list[1] then
+		local kill = false
+		for _, o in ipairs(list) do
+			if not o.finished then
+				if o.type == "monster" then
+					kill = true
+				else
+					return false
+				end
+			end
+		end
+		return kill
+	end
+	local text = type(details) == "table" and type(details.objective) == "string" and details.objective:lower() or ""
+	for _, pattern in ipairs(KILL_WORDS) do
+		if text:find(pattern) then
+			return true
+		end
+	end
+	return false
+end
+
 local function itemCount(itemID)
 	local get = (C_Item and C_Item.GetItemCount) or GetItemCount
 	if not get then
@@ -616,6 +643,48 @@ local function itemCount(itemID)
 	end
 	local ok, n = pcall(get, itemID)
 	return ok and tonumber(n) or 0
+end
+
+function J.ItemCount(itemID)
+	return itemCount(itemID)
+end
+
+-- items the journal says to grab on the way (next to the quest giver, say): { itemID, name, count, spot }
+function J.RoutePickups(quest)
+	local list = {}
+	for _, entry in ipairs(type(quest.routePickups) == "table" and quest.routePickups or {}) do
+		local map = type(entry) == "table" and entry.map
+		if map and map.pickUp and map.mapID and tonumber(entry[1]) then
+			-- labels read "Item name <em dash> Place"
+			local place = type(map.label) == "string" and map.label:match("\226\128\148%s*(.+)$") or nil
+			list[#list + 1] = { itemID = tonumber(entry[1]), name = tostring(entry[2] or "item"), count = tonumber(entry[3]) or 1,
+				place = place, spot = { mapID = map.mapID, x = map.x, y = map.y, label = place } }
+		end
+	end
+	return list
+end
+
+-- the ones you aren't carrying yet (your own bags only)
+function J.MissingRouteItems(quest)
+	local missing = {}
+	for _, item in ipairs(J.RoutePickups(quest)) do
+		if itemCount(item.itemID) < item.count then
+			missing[#missing + 1] = item
+		end
+	end
+	return missing
+end
+
+-- any quest in your log that needs items grabbed on the way: bag changes matter then
+function J.RouteItemsInLog()
+	for _, dungeon in ipairs(J.Dungeons()) do
+		for _, quest in ipairs(dungeon.page.quests or {}) do
+			if type(quest) == "table" and quest.routePickups and J.InLog(quest.id) then
+				return true
+			end
+		end
+	end
+	return false
 end
 
 local function objectiveFor(list, name)
@@ -639,7 +708,7 @@ function J.StepGoals(questID, details)
 		need = (o and tonumber(o.numRequired)) or tonumber(need) or 1
 		local done = (o and o.finished) or have >= need
 		goals[#goals + 1] = { key = questID .. ":" .. i, name = name, spot = spot(where, "objective"), done = done == true,
-			have = math.min(have, need), need = need }
+			have = math.min(have, need), need = need, item = true }
 	end
 	if type(details.routeGoals) == "table" and details.routeGoals[1] then
 		local names = {}
