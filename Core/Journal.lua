@@ -609,6 +609,25 @@ local function objectives(questID)
 	return ok and type(list) == "table" and list or {}
 end
 
+-- the heading your quest log files a quest under ("Hillsbrad Foothills"), your own character only
+function J.LogHeader(questID)
+	if not (C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo) then
+		return nil
+	end
+	local header
+	for i = 1, C_QuestLog.GetNumQuestLogEntries() or 0 do
+		local ok, info = pcall(C_QuestLog.GetInfo, i)
+		if ok and type(info) == "table" then
+			if info.isHeader then
+				header = info.title
+			elseif info.questID == questID then
+				return header
+			end
+		end
+	end
+	return nil
+end
+
 -- a quest that's all killing: by the game's objective types when it's in your log, else by its wording
 local KILL_WORDS = { "^kill ", "^slay ", "^defeat ", "^destroy ", "^hunt ", " slain", " killed" }
 

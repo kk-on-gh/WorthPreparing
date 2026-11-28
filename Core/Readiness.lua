@@ -221,6 +221,24 @@ local function evaluateQuest(quest, dungeonName, level)
 				row.state, row.stepInLog = "missing", true
 				row.text = "Finish " .. stepName(step) .. " first" .. (details.objective and (": " .. details.objective) or "")
 				row.target = J.ObjectiveSpot(details)
+				-- no spot in the journal ("find a way into Dalaran"): the game's own marker, asked on its likely maps
+				if not row.target then
+					row.questWaypoint, row.poiMaps = step.id, {}
+					local dungeon = J.Find(dungeonName)
+					for _, spot in ipairs({ J.TurnInSpot(details, step.id) or false, J.StartSpot(step.id, details) or false,
+						dungeon and J.EntranceSpot(dungeon) or false }) do
+						if spot and spot.mapID then
+							row.poiMaps[#row.poiMaps + 1] = spot.mapID
+						end
+					end
+				end
+			end
+			-- where to find it in your quest log, when the game files it under another zone
+			if not J.Character() and (row.state == "missing" or row.state == "have") then
+				local header = J.LogHeader(step.id)
+				if header and header ~= dungeonName then
+					row.text = row.text .. " (in your quest log under " .. header .. ")"
+				end
 			end
 			return row
 		end

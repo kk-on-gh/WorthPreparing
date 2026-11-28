@@ -131,6 +131,9 @@ local function guideSection(out)
 	end
 	local plan = ns.Guide.Plan()
 	local _, backend = ns.Waypoints.Current()
+	if ns.GuideWindowState then
+		line(out, "Guide window: ", ns.GuideWindowState())
+	end
 	line(out, active, ns.Guide.Paused() and " (paused, inside)" or "", ", via ", tostring(backend),
 		plan and (", " .. #plan.stops .. " stops, " .. (plan.refined and "travel times" or "straight lines") .. ", about " .. math.floor((plan.total or 0) / 60) .. " min") or "")
 	for i, stop in ipairs(plan and plan.stops or {}) do

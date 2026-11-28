@@ -289,6 +289,12 @@ function ns.RefreshGuideWindow()
 	frame:Show()
 end
 
+-- for /wprep debug
+function ns.GuideWindowState()
+	return string.format("option %s, shown %s, closed for this trip %s, built %s",
+		tostring(ns.GetSettings().guideWindow), tostring(frame ~= nil and frame:IsShown()), tostring(dismissed), tostring(frame ~= nil))
+end
+
 -- closed while a guide runs: the main window offers it back
 function ns.GuideWindowClosed()
 	return ns.Guide.Active() ~= nil and not (frame and frame:IsShown())

@@ -22,7 +22,14 @@ local RAID_FILTERS = {
 local pane, shareCheck, statusText, raidFilter, listChild, listScroll, detail, emptyText
 local matrixHead, matrixChild, matrixScroll, shareButton, askButton, shareStatus, silentText, pageBar
 local listRows, heads, questRows = {}, {}, {}
-local selected
+local selected -- the Party tab's own pick, used when the Dungeons tab hasn't one
+
+-- one dungeon for both tabs: picking here opens it on the Dungeons tab too (pinned if its filter hides it)
+local function choose(name)
+	selected = name
+	ns.selectedDungeon, ns.openedElsewhere = name, true
+	ns.RefreshAll()
+end
 local page = 1
 
 -- you, then everyone sharing (your subgroup only in a raid, unless "Whole raid")
@@ -175,8 +182,7 @@ local function getListRow(i)
 	row.verdict = Skin.Text(row, "ARTWORK", "GameFontHighlightSmall")
 	row.verdict:SetPoint("RIGHT", -8, 0)
 	row:SetScript("OnClick", function(self)
-		selected = self.dungeonName
-		ns.RefreshAll()
+		choose(self.dungeonName)
 	end)
 	listRows[i] = row
 	return row
@@ -488,6 +494,10 @@ function ns.RefreshParty()
 	local shown = 0
 	local firstActionable
 	local inside = J.DungeonsForInstance()[1]
+	-- the dungeon open on the Dungeons tab, when there is one
+	if type(ns.selectedDungeon) == "string" and J.Find(ns.selectedDungeon) then
+		selected = ns.selectedDungeon
+	end
 	for _, dungeon in ipairs(J.Dungeons()) do
 		local results, act = {}, false
 		for i, person in ipairs(crowd) do
@@ -529,8 +539,7 @@ function ns.RefreshParty()
 end
 
 function ns.SelectPartyDungeon(name)
-	selected = name
-	ns.RefreshAll()
+	choose(name)
 end
 
 function ns.BuildPartyPanel(parent)

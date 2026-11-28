@@ -149,9 +149,12 @@ local function buildStops(dungeon)
 
 	for _, row in ipairs(result.rows) do
 		local goals = row.state == "missing" and workGoals(row) or nil
+		-- no spot in the journal: where the game's own map marks it; without either, nothing to plan for this one
+		local poi = row.state == "missing" and not row.target and not goals and row.questWaypoint
+			and J.QuestPOI(row.questWaypoint, row.poiMaps) or nil
 		if row.routeItems then
 			itemStops(row.quest, row.name)
-		elseif row.state == "missing" and (row.target or goals) then
+		elseif row.state == "missing" and (row.target or goals or poi) then
 			local quest = row.quest
 			local firstID = row.step and row.step.id or quest.id
 			local prev
@@ -161,9 +164,10 @@ local function buildStops(dungeon)
 						kind = goal.item and "item" or objectiveKind(firstID, J.StepDetails(firstID)) })
 				end
 			else
-				local kind = row.target.kind
-				prev = add({ key = (row.step and "s" or "q") .. firstID .. ":" .. (kind or "pickup"),
-					spot = row.target, title = rowTitle(row), row = row, questID = firstID,
+				local target = row.target or poi
+				local kind = row.target and row.target.kind or "objective"
+				prev = add({ key = (row.step and "s" or "q") .. firstID .. ":" .. (row.target and (kind or "pickup") or "poi"),
+					spot = target, title = rowTitle(row), row = row, questID = firstID,
 					kind = kind == "turnin" and "turnin"
 						or kind == "objective" and objectiveKind(firstID, row.step and J.StepDetails(firstID) or quest)
 						or (row.routeItems and "item") or "pickup" })

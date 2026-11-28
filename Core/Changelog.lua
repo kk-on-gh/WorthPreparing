@@ -3,6 +3,19 @@ local ns = WorthPreparing
 -- mirrors CHANGELOG.md, newest first. the game can't read that file
 ns.CHANGELOG = {
 	{
+		version = "0.2.1", date = "2026-11-28", shipped = true,
+		sections = {
+			{ heading = "Changed", items = {
+				"The Dungeons and Party tabs share the dungeon you pick: choose one on either and the other opens on it too.",
+				"A chain step in your quest log says where to find it there when the game files it under another zone (\"in your quest log under Hillsbrad Foothills\").",
+			}},
+			{ heading = "Fixed", items = {
+				"Guide Me gave up on chain steps the journal has no map spot for, like \"Find a way into Dalaran\" in Blood in the Streets (\"the quests left have no known location\"). It now uses the game's own map marker for the quest, and so does Go.",
+				"The marker a Map button puts on the world map stayed there after you closed the map.",
+			}},
+		},
+	},
+	{
 		version = "0.2", date = "2026-11-27", shipped = true,
 		sections = {
 			{ heading = "Highlights", items = {

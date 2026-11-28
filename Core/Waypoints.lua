@@ -251,6 +251,12 @@ local function showMarker(spot)
 		return
 	end
 	if not marker then
+		-- a one-off look: gone when the map closes (its own OnUpdate stops running once the map hides)
+		map:HookScript("OnHide", function()
+			if marker then
+				marker:Hide()
+			end
+		end)
 		marker = CreateFrame("Frame", nil, canvas)
 		marker:SetSize(32, 32)
 		marker:SetFrameStrata("HIGH")
