@@ -12,6 +12,8 @@ ns.Defaults = {
 	settings = {
 		windowAlpha = 1.0,
 		uiScale = 1.0,
+		guideAlpha = 1.0,
+		guideScale = 1.0,
 		theme = "default",
 		font = "",
 		minimapIcon = { hide = false, angle = 210 },

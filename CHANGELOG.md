@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.1] - 2026-11-30
+
+### Added
+- Scale and opacity sliders for the Guide Me window (Options, Guide). Add-ons that use the window, like Worth Preparing: Loot, follow them too.
+
+### Changed
+- Reset UI also resets the Guide Me window's position, size, scale and opacity.
+
 ## [0.3] - 2026-11-29
 
 ### Added

@@ -3,6 +3,17 @@ local ns = WorthPreparing
 -- mirrors CHANGELOG.md, newest first. the game can't read that file
 ns.CHANGELOG = {
 	{
+		version = "0.3.1", date = "2026-11-30", shipped = true,
+		sections = {
+			{ heading = "Added", items = {
+				"Scale and opacity sliders for the Guide Me window (Options, Guide). Add-ons that use the window, like Worth Preparing: Loot, follow them too.",
+			}},
+			{ heading = "Changed", items = {
+				"Reset UI also resets the Guide Me window's position, size, scale and opacity.",
+			}},
+		},
+	},
+	{
 		version = "0.3", date = "2026-11-29", shipped = true,
 		sections = {
 			{ heading = "Added", items = {

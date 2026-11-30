@@ -207,6 +207,10 @@ end
 
 local function build()
 	frame = ns.CreatePopupFrame("WPrepGuideFrame", savedSize(), select(2, savedSize()), "Guide Me", "guideWindow")
+	local settings = ns.GetSettings()
+	frame:SetScale(settings.guideScale or 1)
+	frame:SetAlpha(settings.guideAlpha or 1)
+	-- saved spots are in the window's own scale, so scale first
 	ns.RestorePopupPosition(frame, "guideWindow", "TOP", "TOP", 280, -70)
 	-- stays up while you play: not closed by Escape, and under dialogs
 	for i = #UISpecialFrames, 1, -1 do
@@ -427,7 +431,39 @@ local function showPanel(panel, guiding)
 	showFrame()
 end
 
+-- scaling moves the window, so it waits out combat like a resize
+local function applyScale()
+	local scale = ns.GetSettings().guideScale or 1
+	if math.abs(frame:GetScale() - scale) < 0.001 then
+		return
+	end
+	if inCombat() then
+		afterCombat()
+		return
+	end
+	if ns.SetScaleKeepingTopLeft(frame, scale) then
+		ns.SavePopupPosition(frame, "guideWindow")
+	end
+end
+
+function ns.SetGuideWindowScale(scale)
+	ns.GetSettings().guideScale = scale
+	if frame then
+		applyScale()
+	end
+end
+
+function ns.SetGuideWindowAlpha(alpha)
+	ns.GetSettings().guideAlpha = alpha
+	if frame then
+		frame:SetAlpha(alpha)
+	end
+end
+
 function ns.RefreshGuideWindow()
+	if frame then
+		applyScale()
+	end
 	local active = ns.Guide.Active()
 	if not active then
 		dismissed = nil

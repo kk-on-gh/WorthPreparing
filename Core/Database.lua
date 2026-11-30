@@ -72,6 +72,9 @@ function ns.ResetUISettings()
 	settings.windowPoint, settings.windowRelativePoint, settings.windowX, settings.windowY = nil, nil, nil, nil
 	settings.windowWidth, settings.windowHeight = nil, nil
 	settings.uiScale, settings.windowAlpha = 1.0, 1.0
+	settings.guideScale, settings.guideAlpha = 1.0, 1.0
+	settings.guideWindowSize, settings.guideWindowSizes = nil, nil
+	settings.windowPositions.guideWindow = nil
 	settings.listSplit = ns.Defaults.settings.listSplit
 	settings.minimapIcon = { hide = false, angle = ns.Defaults.settings.minimapIcon.angle }
 end
