@@ -56,6 +56,11 @@ local function header(out)
 	local spf = _G.ShortestPathForever
 	line(out, "Navigation: Shortest Path Forever ", (type(spf) == "table" and type(spf.API) == "table") and ("API v" .. tostring(spf.API.version) .. "." .. tostring(spf.API.minor)) or "no",
 		", TomTom ", type(_G.TomTom) == "table" and "yes" or "no")
+	local plugins = {}
+	for _, tab in ipairs(ns.pluginTabs or {}) do
+		plugins[#plugins + 1] = (tab.addon or tab.id) .. " " .. tostring(tab.version or "?") .. (tab.broken and " (errored)" or "")
+	end
+	line(out, "Add-on tabs: ", #plugins > 0 and table.concat(plugins, ", ") or "none")
 end
 
 local function dungeonSection(out)
@@ -184,6 +189,17 @@ local function partySection(out)
 	end
 end
 
+-- each add-on's own lines (UI/API.lua RegisterTab's debug)
+local function pluginSections(out)
+	for _, tab in ipairs(ns.pluginTabs or {}) do
+		if type(tab.debug) == "function" then
+			section(out, tab.addon or tab.label)
+			local ok, text = pcall(tab.debug)
+			line(out, ok and tostring(text or "") or ("(failed: " .. tostring(text) .. ")"))
+		end
+	end
+end
+
 local function logSection(out)
 	section(out, "Recent events")
 	for _, entry in ipairs(log) do
@@ -193,7 +209,7 @@ end
 
 function D.Report()
 	local out = {}
-	for _, part in ipairs({ header, dungeonSection, questLogSection, charactersSection, guideSection, partySection, logSection }) do
+	for _, part in ipairs({ header, dungeonSection, questLogSection, charactersSection, guideSection, partySection, pluginSections, logSection }) do
 		local ok, err = pcall(part, out)
 		if not ok then
 			line(out, "(this part failed: ", err, ")")

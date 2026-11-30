@@ -26,7 +26,7 @@ StaticPopupDialogs["WPREP_CONFIRM_RESET_UI"] = {
 	preferredIndex = 3,
 }
 
-local function buildCheckbox(parent, x, y, text, checked, onClick, tooltip)
+function ns.CreateOptionCheckbox(parent, x, y, text, checked, onClick, tooltip)
 	local check = ns.CreateSmallCheckbox(parent, 24, checked, onClick)
 	check:SetPoint("TOPLEFT", x, y)
 	local label = Skin.Text(parent, "ARTWORK", "GameFontHighlightSmall")
@@ -38,6 +38,8 @@ local function buildCheckbox(parent, x, y, text, checked, onClick, tooltip)
 	end
 	return check
 end
+
+local buildCheckbox = ns.CreateOptionCheckbox
 
 local function buildSlider(parent, opts)
 	local label = Skin.Text(parent, "ARTWORK", "GameFontNormalSmall")
@@ -90,7 +92,7 @@ local function buildSlider(parent, opts)
 	end)
 end
 
-local function createSectionBox(parent, y, height, title)
+function ns.CreateSectionBox(parent, y, height, title)
 	local box = CreateFrame("Frame", nil, parent, "BackdropTemplate")
 	box:SetPoint("TOPLEFT", 12, y)
 	box:SetPoint("TOPRIGHT", -12, y)
@@ -104,6 +106,8 @@ local function createSectionBox(parent, y, height, title)
 	ns.tourBoxes[title] = { box = box }
 	return box
 end
+
+local createSectionBox = ns.CreateSectionBox
 
 local function themeOptions()
 	local options = {
@@ -164,8 +168,8 @@ local function offerReload()
 end
 
 local function buildWindowBox(parent, y)
-	local height = 150
-	local box = createSectionBox(parent, y, height, "Window")
+	local height = 182
+	local box = createSectionBox(parent, y, height, "General")
 	local settings = ns.GetSettings()
 
 	local themeLabel = ns.CreateLabel(box, "Theme", "GameFontHighlightSmall")
@@ -203,17 +207,22 @@ local function buildWindowBox(parent, y)
 		end,
 	})
 
-	buildCheckbox(box, 390, -64, "Show minimap icon", not settings.minimapIcon.hide, function(checked)
+	-- two columns under the sliders, lined up with them
+	buildCheckbox(box, 10, -124, "Show minimap icon", not settings.minimapIcon.hide, function(checked)
 		ns.SetMinimapIconShown(checked)
 	end)
-	buildCheckbox(box, 390, -88, "List quests you've done", settings.showDone, function(checked)
+	buildCheckbox(box, 200, -124, "List quests you've done", settings.showDone, function(checked)
 		settings.showDone = checked
 		ns.RefreshAll()
 	end, "Shows a Done group under each dungeon's quests.")
-	buildCheckbox(box, 390, -112, "Show dungeon art", settings.showArt, function(checked)
+	buildCheckbox(box, 10, -148, "Show dungeon art", settings.showArt, function(checked)
 		settings.showArt = checked
 		ns.RefreshAll()
 	end, "The dungeon's banner behind its name: Blizzard's own art, from the game's Encounter Journal or the dungeon's loading screen.")
+	buildCheckbox(box, 200, -148, "Show messages in chat", settings.chatMessages ~= false, function(checked)
+		settings.chatMessages = checked
+	end, "Every line Worth Preparing (and add-ons built on it, like Worth Preparing: Loot) puts in your chat window: "
+		.. "reminders, notes and replies to /wprep.\n\nOff, they all stay quiet.")
 	return y - height - 6
 end
 
@@ -288,17 +297,21 @@ local function buildDangerBox(parent, y)
 	return y - height - 6
 end
 
-function ns.BuildOptionsPanel(parent)
+-- a scrolling page; its child is what the sections go on
+local function createPage(parent, top)
 	local scroll = CreateFrame("ScrollFrame", nil, parent, "UIPanelScrollFrameTemplate")
 	ns.SetGentleScroll(scroll)
 	Skin.ScrollBar(scroll)
-	scroll:SetPoint("TOPLEFT", 0, -4)
+	scroll:SetPoint("TOPLEFT", 0, top)
 	scroll:SetPoint("BOTTOMRIGHT", -34, 0)
 	local child = CreateFrame("Frame", nil, scroll)
 	scroll:SetScrollChild(child)
 	scroll:SetScript("OnSizeChanged", function(_, width) child:SetWidth(width) end)
 	child:SetWidth(math.max(600, parent:GetWidth() - 34))
+	return scroll, child
+end
 
+local function buildCorePage(child)
 	local y = -2
 	y = buildWindowBox(child, y)
 	y = buildGuideBox(child, y)
@@ -310,4 +323,65 @@ function ns.BuildOptionsPanel(parent)
 	about:SetPoint("TOPLEFT", 14, y - 6)
 	about:SetPoint("RIGHT", -14, 0)
 	child:SetHeight(-y + 40)
+end
+
+-- add-ons' pages (UI/API.lua) get a row of buttons above; without any, Options is the one page it always was
+function ns.BuildOptionsPanel(parent)
+	local plugins = ns.pluginOptions or {}
+	if #plugins == 0 then
+		local scroll, child = createPage(parent, -4)
+		buildCorePage(child)
+		ns.SelectOptionsSubTab = function() end
+		return
+	end
+	local pages, buttons, indexOf = {}, {}, {}
+	local function show(index)
+		for i, page in ipairs(pages) do
+			page:SetShown(i == index)
+			Skin.SetTabSelected(buttons[i], i == index)
+			if not Skin.IsActive() then
+				if i == index then
+					buttons[i]:LockHighlight()
+				else
+					buttons[i]:UnlockHighlight()
+				end
+			end
+		end
+	end
+	local specs = { { id = "wp", label = "Worth Preparing" } }
+	for _, spec in ipairs(plugins) do
+		specs[#specs + 1] = spec
+	end
+	local prev
+	for i, spec in ipairs(specs) do
+		local button = ns.CreateButton(parent, spec.label, 120, 22, function() show(i) end, nil, "ButtonTab")
+		local fs = button:GetFontString()
+		button:SetWidth(math.max(90, (fs and tonumber(fs:GetStringWidth()) or 80) + 28))
+		if prev then
+			button:SetPoint("LEFT", prev, "RIGHT", 1, 0)
+		else
+			button:SetPoint("TOPLEFT", 12, -2)
+		end
+		prev = button
+		buttons[i] = button
+		indexOf[spec.id] = i
+		local scroll, child = createPage(parent, -30)
+		pages[i] = scroll
+		if i == 1 then
+			buildCorePage(child)
+		else
+			local ok, height = xpcall(function() return spec.build(child) end, geterrorhandler and geterrorhandler() or print)
+			if ok then
+				child:SetHeight(tonumber(height) or 400)
+			else
+				local note = ns.CreateLabel(child, (spec.addon or spec.label) .. " hit an error building its options. /reload to try again.", "GameFontHighlight")
+				note:SetPoint("TOPLEFT", 20, -20)
+			end
+		end
+	end
+	show(1)
+	-- the tour: "wp" is Worth Preparing's own page, else an add-on's id
+	ns.SelectOptionsSubTab = function(id)
+		show(indexOf[id or "wp"] or 1)
+	end
 end

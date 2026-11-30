@@ -2,13 +2,106 @@ local ns = WorthPreparing
 
 -- A small window that stays up while Guide Me runs: the next stop, where, and how far.
 -- The X hides it for the rest of that trip; /wprep guide brings it back.
+-- When Guide Me has nothing to show (paused inside a dungeon, or not running), an add-on's panel
+-- (UI/API.lua RegisterGuidePanel) can borrow it, at its own saved size.
 local frame
 local dismissed -- the dungeon whose trip you closed it for
+local panelDismissed -- the instance you closed a borrowed window in
+local holders = {}
 local MIN_W, MIN_H, MAX_W, MAX_H = 290, 110, 700, 400
+local PANEL_MAX_H = 600
 
-local function savedSize()
-	local size = ns.GetSettings().guideWindowSize
+-- owner nil: Guide Me's own size; else that panel's
+local function savedSize(owner)
+	local settings = ns.GetSettings()
+	if owner then
+		local size = settings.guideWindowSizes and settings.guideWindowSizes[owner]
+		return math.max(MIN_W, size and size.w or 320), math.max(MIN_H, size and size.h or 210)
+	end
+	local size = settings.guideWindowSize
 	return math.max(MIN_W, size and size.w or 300), size and size.h or 128
+end
+
+local function saveSize(owner, w, h)
+	local settings = ns.GetSettings()
+	local size = { w = math.floor(w + 0.5), h = math.floor(h + 0.5) }
+	if owner then
+		settings.guideWindowSizes = settings.guideWindowSizes or {}
+		settings.guideWindowSizes[owner] = size
+	else
+		settings.guideWindowSize = size
+	end
+end
+
+local function inCombat()
+	return InCombatLockdown ~= nil and InCombatLockdown()
+end
+
+-- never shown, moved or resized mid-fight: try again when it ends
+local waiting = CreateFrame("Frame")
+waiting:SetScript("OnEvent", function(self)
+	self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+	ns.RefreshGuideWindow()
+end)
+local function afterCombat()
+	waiting:RegisterEvent("PLAYER_REGEN_ENABLED")
+end
+
+-- keeps the top-left corner where it is
+local function setSize(w, h)
+	local cw, ch = frame:GetSize()
+	if math.abs((cw or 0) - w) < 0.5 and math.abs((ch or 0) - h) < 0.5 then
+		return
+	end
+	if inCombat() then
+		afterCombat()
+		return
+	end
+	local left, top = frame:GetLeft(), frame:GetTop()
+	frame:SetSize(w, h)
+	if left and top then
+		frame:ClearAllPoints()
+		frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+	end
+end
+
+local function showFrame()
+	if frame:IsShown() then
+		return
+	end
+	if inCombat() then
+		afterCombat()
+		return
+	end
+	frame:Show()
+end
+
+local function currentPlace()
+	local ok, name, instanceType = pcall(GetInstanceInfo)
+	return ok and instanceType == "party" and name or nil
+end
+
+-- an add-on's error shows once, then that panel stays out of the window
+local function guarded(panel, fn, ...)
+	local args = { ... }
+	local ok, result = xpcall(function() return fn(unpack(args)) end, geterrorhandler and geterrorhandler() or print)
+	if not ok then
+		panel.broken = true
+		return nil
+	end
+	return result
+end
+
+-- the panel that gets the window now, if Guide Me has nothing to show
+local function lender()
+	if ns.Guide.Active() and not ns.Guide.Paused() then
+		return nil
+	end
+	for _, panel in ipairs(ns.guidePanels or {}) do
+		if not panel.broken and guarded(panel, panel.wants) then
+			return panel
+		end
+	end
 end
 
 -- the height the text needs at the window's current width (wrapping included)
@@ -21,6 +114,7 @@ end
 -- bottom-right corner: drag to resize, remembered; never smaller than its text
 local function createGrip()
 	local grip = CreateFrame("Button", nil, frame)
+	frame.grip = grip
 	grip:SetSize(16, 16)
 	grip:SetPoint("BOTTOMRIGHT", -4, 4)
 	grip:SetNormalTexture("Interface/ChatFrame/UI-ChatIM-SizeGrabber-Up")
@@ -34,8 +128,8 @@ local function createGrip()
 		x, y = x / scale, y / scale
 		frame:SetWidth(math.max(MIN_W, math.min(MAX_W, startW + (x - startX))))
 		-- the new width rewraps the text first, then the height can't go under it
-		grip.wantH = math.max(MIN_H, math.min(MAX_H, startH - (y - startY)))
-		frame:SetHeight(math.max(grip.wantH, contentHeight()))
+		grip.wantH = math.max(MIN_H, math.min(frame.owner and PANEL_MAX_H or MAX_H, startH - (y - startY)))
+		frame:SetHeight(frame.owner and grip.wantH or math.max(grip.wantH, contentHeight()))
 	end
 	grip:SetScript("OnMouseDown", function(self)
 		local left, top = frame:GetLeft(), frame:GetTop()
@@ -51,7 +145,7 @@ local function createGrip()
 		self:SetScript("OnUpdate", nil)
 		-- the height you dragged to, not what the text stretched it to
 		local w, h = frame:GetWidth(), grip.wantH or frame:GetHeight()
-		ns.GetSettings().guideWindowSize = { w = math.floor(w + 0.5), h = math.floor(h + 0.5) }
+		saveSize(frame.owner, w, h)
 		ns.SavePopupPosition(frame, "guideWindow")
 		ns.RefreshGuideWindow()
 	end)
@@ -129,6 +223,7 @@ local function build()
 	-- what kind of stop: ! pick up, ? turn in, a bag to collect, a map to go and do, the door
 	-- on its own frame: the skins fade textures sitting on the window itself
 	local iconHolder = CreateFrame("Frame", nil, frame)
+	frame.iconHolder = iconHolder
 	iconHolder:SetSize(18, 18)
 	iconHolder:SetPoint("TOPLEFT", frame.progress, "BOTTOMLEFT", 0, -4)
 	frame.icon = iconHolder:CreateTexture(nil, "ARTWORK")
@@ -186,8 +281,23 @@ local function build()
 	frame.undo:Hide()
 	createGrip()
 
+	-- the main window's "_": down to the title bar, "+" brings it back
+	frame.minimize = ns.CreateButton(frame, "_", 20, 18, function() ns.ToggleGuideMinimized() end,
+		"Tuck it away: just the title bar stays. Click again to bring it back.")
+	frame.minimize:SetPoint("RIGHT", frame.close, "LEFT", -4, 0)
+
+	-- "Guide Me is paused in here, showing loot instead"
+	frame.note = ns.CreateLabel(frame, "", "GameFontDisableSmall")
+	frame.note:SetPoint("BOTTOMLEFT", 12, 8)
+	frame.note:SetPoint("RIGHT", -22, 0)
+	frame.note:SetWordWrap(false)
+	frame.note:Hide()
+
 	frame:HookScript("OnHide", function()
-		if not frame.hiding then
+		if not frame.hiding and frame.owner then
+			panelDismissed = currentPlace() or true
+			ns.RefreshAll()
+		elseif not frame.hiding then
 			dismissed = ns.Guide.Active()
 			-- the main window offers it back
 			ns.RefreshAll()
@@ -200,7 +310,7 @@ local function build()
 		elapsed = elapsed + dt
 		if elapsed >= 0.5 then
 			elapsed = 0
-			if not ns.Guide.Paused() then
+			if not frame.owner and ns.Guide.Active() and not ns.Guide.Paused() then
 				frame.where:SetText(whereLine())
 				local travel = travelLine()
 				if travel ~= (frame.travel:GetText() or "") then
@@ -213,6 +323,10 @@ local function build()
 end
 
 local function hide()
+	if frame and frame:IsShown() and inCombat() then
+		afterCombat()
+		return
+	end
 	if frame and frame:IsShown() then
 		frame.hiding = true
 		frame:Hide()
@@ -220,14 +334,135 @@ local function hide()
 	end
 end
 
+local GUIDE_PARTS = { "progress", "iconHolder", "next", "where", "travel", "map", "open", "stop", "skip", "undo" }
+
+local function showGuideParts(shown)
+	for _, key in ipairs(GUIDE_PARTS) do
+		if not shown then
+			frame[key]:Hide()
+		elseif key ~= "undo" and key ~= "map" and key ~= "skip" then
+			frame[key]:Show()
+		end
+	end
+end
+
+-- folded: the title bar and its buttons only
+local FOLDED_H = 40
+
+local function folded()
+	return ns.GetSettings().guideWindowMinimized == true
+end
+
+local function fold()
+	showGuideParts(false)
+	frame.note:Hide()
+	frame.grip:Hide()
+	if inCombat() then
+		afterCombat()
+	else
+		for _, holder in pairs(holders) do
+			holder:Hide()
+		end
+	end
+	frame.minimize:SetText("+")
+	frame.isFolded = true
+	setSize(frame:GetWidth() or (savedSize(frame.owner)), FOLDED_H)
+end
+
+local function unfold()
+	frame.minimize:SetText("_")
+	frame.grip:Show()
+	frame.isFolded = false
+end
+
+local function showPanel(panel, guiding)
+	if not frame then
+		build()
+	end
+	local switching = frame.owner ~= panel.id
+	frame.owner = panel.id
+	showGuideParts(false)
+	local wasFolded = frame.isFolded
+	if folded() then
+		frame.owner = panel.id
+		local title = panel.title and guarded(panel, panel.title)
+		frame.title:SetText(type(title) == "string" and title or panel.label)
+		fold()
+		showFrame()
+		return
+	elseif wasFolded then
+		unfold()
+	end
+	local holder = holders[panel.id]
+	if not holder then
+		holder = CreateFrame("Frame", nil, frame)
+		holder:SetPoint("TOPLEFT", 10, -34)
+		holder:SetPoint("BOTTOMRIGHT", -10, 8)
+		holders[panel.id] = holder
+		guarded(panel, panel.build, holder)
+	end
+	-- a panel may hold secure buttons: nothing of it moves or toggles mid-fight
+	if not inCombat() then
+		for id, other in pairs(holders) do
+			other:SetShown(id == panel.id)
+		end
+		local bottom = guiding and 22 or 8
+		if holder.bottom ~= bottom then
+			holder:SetPoint("BOTTOMRIGHT", -10, bottom)
+			holder.bottom = bottom
+		end
+	else
+		afterCombat()
+	end
+	frame.note:SetShown(guiding)
+	frame.note:SetText(guiding and ("Guide Me is paused in here, showing " .. panel.label .. " instead.") or "")
+	local title = panel.title and guarded(panel, panel.title)
+	frame.title:SetText(type(title) == "string" and title or panel.label)
+	if panel.refresh then
+		guarded(panel, panel.refresh, holder)
+	end
+	if switching or wasFolded or not frame:IsShown() then
+		setSize(savedSize(panel.id))
+	end
+	showFrame()
+end
+
 function ns.RefreshGuideWindow()
 	local active = ns.Guide.Active()
 	if not active then
 		dismissed = nil
+	end
+	local place = currentPlace()
+	if panelDismissed and panelDismissed ~= place then
+		panelDismissed = nil
+	end
+	local panel = lender()
+	if panel and panelDismissed == nil then
+		showPanel(panel, active ~= nil)
+		return
+	end
+	if frame and frame.owner then
+		-- handing the window back to Guide Me, or nothing to show
+		frame.owner = nil
+		if inCombat() then
+			afterCombat()
+		else
+			for _, holder in pairs(holders) do
+				holder:Hide()
+			end
+		end
+		frame.note:Hide()
+		showGuideParts(true)
+		if active then
+			setSize(savedSize())
+		end
+	end
+	if not active then
 		hide()
 		return
 	end
-	if not ns.GetSettings().guideWindow or dismissed == active then
+	-- closed in here, whatever it was showing: closed for this visit
+	if not ns.GetSettings().guideWindow or dismissed == active or (panelDismissed and ns.Guide.Paused()) then
 		hide()
 		return
 	end
@@ -235,6 +470,14 @@ function ns.RefreshGuideWindow()
 		build()
 	end
 	frame.title:SetText(active)
+	if folded() then
+		fold()
+		showFrame()
+		return
+	elseif frame.isFolded then
+		unfold()
+		showGuideParts(true)
+	end
 	local C = ns.COLORS
 	local plan = ns.Guide.Plan()
 	local stop = plan and plan.stops[1]
@@ -284,15 +527,22 @@ function ns.RefreshGuideWindow()
 	frame.progress:SetPoint("RIGHT", frame.undo:IsShown() and frame.undo or frame, frame.undo:IsShown() and "LEFT" or "RIGHT",
 		frame.undo:IsShown() and -6 or -18, 0)
 	-- your size, taller only if the text needs it
-	local _, wantH = savedSize()
-	frame:SetHeight(math.max(wantH, contentHeight()))
-	frame:Show()
+	local wantW, wantH = savedSize()
+	setSize(frame:GetWidth() or wantW, math.max(wantH, contentHeight()))
+	showFrame()
+end
+
+function ns.ToggleGuideMinimized()
+	local settings = ns.GetSettings()
+	settings.guideWindowMinimized = not settings.guideWindowMinimized
+	ns.RefreshGuideWindow()
 end
 
 -- for /wprep debug
 function ns.GuideWindowState()
-	return string.format("option %s, shown %s, closed for this trip %s, built %s",
-		tostring(ns.GetSettings().guideWindow), tostring(frame ~= nil and frame:IsShown()), tostring(dismissed), tostring(frame ~= nil))
+	return string.format("option %s, shown %s, closed for this trip %s, built %s, lent to %s, closed here %s, folded %s",
+		tostring(ns.GetSettings().guideWindow), tostring(frame ~= nil and frame:IsShown()), tostring(dismissed), tostring(frame ~= nil),
+		tostring(frame and frame.owner), tostring(panelDismissed), tostring(ns.GetSettings().guideWindowMinimized))
 end
 
 -- closed while a guide runs: the main window offers it back
@@ -302,7 +552,12 @@ end
 
 -- /wprep guide, or the main window's button: back after you closed it
 function ns.ShowGuideWindow()
+	panelDismissed = nil
 	if not ns.Guide.Active() then
+		if lender() then
+			ns.RefreshGuideWindow()
+			return
+		end
 		ns.Print("Guide Me isn't running. Start it from a dungeon's page.")
 		return
 	end

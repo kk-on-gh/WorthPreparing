@@ -128,6 +128,8 @@ local function afterRow(row, quest, chain, insideAt)
 		row.text = "After the run: " .. name .. (details.objective and (": " .. details.objective) or "")
 		row.target = J.ObjectiveSpot(details)
 		row.questWaypoint, row.poiMaps = id, {}
+		-- last resort when nothing marks the objective ("bring these to Nogg"): where it's handed in
+		row.handIn, row.handInTo = J.TurnInSpot(details, id), details.turnin
 		-- maps worth asking the game about: where it's handed in and where it started
 		for _, spot in ipairs({ J.TurnInSpot(details, id) or false, J.StartSpot(id, details) or false }) do
 			if spot and spot.mapID then
@@ -224,6 +226,7 @@ local function evaluateQuest(quest, dungeonName, level)
 				-- no spot in the journal ("find a way into Dalaran"): the game's own marker, asked on its likely maps
 				if not row.target then
 					row.questWaypoint, row.poiMaps = step.id, {}
+					row.handIn, row.handInTo = J.TurnInSpot(details, step.id), details.turnin
 					local dungeon = J.Find(dungeonName)
 					for _, spot in ipairs({ J.TurnInSpot(details, step.id) or false, J.StartSpot(step.id, details) or false,
 						dungeon and J.EntranceSpot(dungeon) or false }) do

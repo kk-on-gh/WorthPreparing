@@ -28,7 +28,6 @@ local PANELS = {
 }
 local BORDER = { 0.2, 0.2, 0.2, 1 }
 local INPUT = { 0.066, 0.060, 0.055, 1 }
-local BOX = { 0.112, 0.105, 0.098, 1 }
 local DROPDOWN = { 0.103, 0.095, 0.088, 0.9 }
 local BUTTON = { 0.08, 0.08, 0.08, 0.92 }
 local TAB_PLATE = { 0.068, 0.056, 0.052, 1 }
@@ -930,9 +929,6 @@ function Skin.Dropdown(dropdown)
 		text:SetPoint("RIGHT", -22, 0)
 		text:SetJustifyH("LEFT")
 	end
-	if dropdown.SetupMenu then
-		dropdown.menuMixin = Skin.MenuStyle()
-	end
 	return true
 end
 
@@ -1006,49 +1002,10 @@ function Skin.ResizeGrip(btn)
 	return true
 end
 
--- Menus, through Blizzard's menu style and element initializer hooks. Pooled menu
--- pieces are reset by Blizzard on release, so nothing leaks into other menus.
-
-local MENU_INSET = { left = 6, top = 6, right = 6, bottom = 6 }
-local MENU_PADDING = { width = 20, height = 0 }
-local menuStyle
-
-function Skin.MenuStyle()
-	if not (active() and MenuStyleMixin) then
-		return nil
-	end
-	if not menuStyle then
-		menuStyle = CreateFromMixins(MenuStyleMixin)
-		function menuStyle:Generate()
-			local bg = self:AttachTexture()
-			bg:SetAllPoints()
-			bg:SetColorTexture(unpack(SURFACE))
-			bg:SetDrawLayer("BACKGROUND", -8)
-			for _, edge in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
-				{ "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
-				local line = self:AttachTexture()
-				line:SetColorTexture(unpack(BORDER))
-				line:SetDrawLayer("BACKGROUND", -7)
-				line:SetPoint(edge[1])
-				line:SetPoint(edge[2])
-				if edge[3] then
-					line:SetHeight(1)
-				else
-					line:SetWidth(1)
-				end
-			end
-		end
-		function menuStyle:GetInset()
-			return MENU_INSET
-		end
-		function menuStyle:GetChildExtentPadding()
-			return MENU_PADDING
-		end
-	end
-	return menuStyle
-end
-
-local MARK_SIZE, MARK_INNER, MARK_FILL = 12, 10, 8
+-- Menus are left to Blizzard, and to EllesmereUI, which skins every menu itself without tainting it.
+-- Styling the pooled menu frames from here tainted them, and a later secure menu (a unit's right-click
+-- Set Role) then couldn't call its protected function. Only the font dropdown's previews touch an
+-- entry, and only its font.
 local previews = setmetatable({}, { __mode = "k" })
 local previewFonts = {}
 
@@ -1079,76 +1036,6 @@ function Skin.PreviewMenuFont(description, path)
 	description:AddInitializer(showPreview)
 end
 
-local function shape(tex, round, size, color, sublevel)
-	if round then
-		setArt(tex, art.circle)
-		tex:SetVertexColor(unpack(color))
-	else
-		tex:SetColorTexture(unpack(color))
-	end
-	tex:SetSize(size, size)
-	tex:SetDrawLayer("ARTWORK", sublevel)
-end
-
-local function styleElement(button, description)
-	local fs = not previews[description] and button.fontString
-	if fs then
-		local r, g, b, a = fs:GetTextColor()
-		fs:SetFontObject(Skin.Font(GameFontHighlight))
-		fs:SetTextColor(r, g, b, a)
-		if not button:IsObjectType("Button") then
-			fs:SetAlpha(0.5)
-		end
-		fs:SetTextToFit(fs:GetText())
-	end
-	if button.highlight then
-		button.highlight:SetColorTexture(1, 1, 1, 0.08)
-	end
-	local box = button.leftTexture1
-	if not box then
-		return
-	end
-	local round = (box:GetAtlas() or ""):find("radial") ~= nil
-	shape(box, round, MARK_SIZE, { 1, 1, 1, 0.25 }, 4)
-	local inner = button:AttachTexture()
-	shape(inner, round, MARK_INNER, BOX, 5)
-	inner:SetPoint("CENTER", box, "CENTER")
-	local mark = button.leftTexture2
-	if mark then
-		shape(mark, round, round and 6 or MARK_FILL, { S.GetAccentColor() }, 6)
-		mark:ClearAllPoints()
-		mark:SetPoint("CENTER", box, "CENTER")
-	end
-end
-
-local function styleDescriptions(description)
-	for _, element in description:EnumerateElementDescriptions() do
-		element:AddInitializer(styleElement)
-		styleDescriptions(element)
-	end
-end
-
--- end of a menu generator
-function Skin.StyleMenu(rootDescription)
-	if active() and MenuStyleMixin then
-		styleDescriptions(rootDescription)
-	end
-end
-
--- MenuUtil.CreateContextMenu with the style passed in, not written onto the owner
 function Skin.ContextMenu(owner, generator)
-	local style = Skin.MenuStyle()
-	if not (style and Menu and Menu.PopulateDescription) then
-		return MenuUtil.CreateContextMenu(owner, generator)
-	end
-	local root = MenuUtil.CreateRootMenuDescription(style)
-	Menu.PopulateDescription(function(o, r, ...)
-		generator(o, r, ...)
-		styleDescriptions(r)
-	end, owner, root)
-	local menu = Menu.GetManager():OpenContextMenu(owner, root)
-	if menu then
-		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-	end
-	return menu
+	return MenuUtil.CreateContextMenu(owner, generator)
 end

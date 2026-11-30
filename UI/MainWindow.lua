@@ -8,12 +8,13 @@ local CONTENT_TOP = 68
 local SKINNED_TAB_HEIGHT, SKINNED_CONTENT_TOP, SKINNED_MINIMIZED_HEIGHT = 26, 62, 30
 local LIST_MIN_WIDTH, DETAIL_MIN_WIDTH = 240, 420
 
-local TAB_DUNGEONS, TAB_ROSTER, TAB_PARTY, TAB_OPTIONS, TAB_ABOUT = 1, 2, 3, 4, 5
-local TAB_LABELS = { "Dungeons", "Roster", "Party", "Options", "About" }
+local TAB_DUNGEONS = 1
 
 local mainFrame
 local contents = {}
 local tabButtons = {}
+-- in bar order, set when the window is built: core tabs, add-on tabs (UI/API.lua), then Options and About
+local tabs, tabIndex = {}, {}
 
 local function screenSize()
 	local scale = mainFrame and mainFrame:GetScale() or ns.GetSettings().uiScale or 1
@@ -149,6 +150,53 @@ local function createDungeonsContent(content)
 	content:SetScript("OnSizeChanged", layoutSplit)
 end
 
+local function tabList()
+	local list = {
+		{ id = "dungeons", label = "Dungeons", build = createDungeonsContent },
+		{ id = "roster", label = "Roster", build = function(c) ns.BuildRosterPanel(c) end },
+		{ id = "party", label = "Party", build = function(c) ns.BuildPartyPanel(c) end },
+	}
+	for _, spec in ipairs(ns.pluginTabs or {}) do
+		list[#list + 1] = spec
+	end
+	list[#list + 1] = { id = "options", label = "Options", build = function(c) ns.BuildOptionsPanel(c) end }
+	list[#list + 1] = { id = "about", label = "About", build = function(c) ns.BuildAboutPanel(c) end }
+	return list
+end
+
+-- an add-on's error shows in the usual error frame and leaves the rest of the window working
+local function guarded(tab, fn, ...)
+	if not tab.plugin then
+		return fn(...)
+	end
+	if tab.broken then
+		return
+	end
+	local args = { ... }
+	local ok = xpcall(function() fn(unpack(args)) end, geterrorhandler and geterrorhandler() or print)
+	if not ok then
+		tab.broken = true
+	end
+end
+
+local function buildTab(tab, content)
+	guarded(tab, tab.build, content)
+	if tab.broken then
+		local note = ns.CreateLabel(content, (tab.addon or tab.label) .. " hit an error building this tab. /reload to try again, and please report it to that add-on.", "GameFontHighlight")
+		note:SetPoint("TOPLEFT", 20, -20)
+		note:SetPoint("RIGHT", -20, 0)
+		note:SetWordWrap(true)
+	end
+end
+
+local function refreshPluginTabs()
+	for i, tab in ipairs(tabs) do
+		if tab.plugin and tab.refresh and contents[i] and contents[i]:IsShown() then
+			guarded(tab, tab.refresh)
+		end
+	end
+end
+
 local function selectTab(index)
 	for i, content in ipairs(contents) do
 		content:SetShown(i == index)
@@ -173,7 +221,8 @@ end
 local function createTabs()
 	local prevTab
 	local skinned = Skin.IsActive()
-	for i, label in ipairs(TAB_LABELS) do
+	for i, spec in ipairs(tabs) do
+		local label = spec.label
 		local tab = CreateFrame("Button", "WPrepFrameTab" .. i, mainFrame, "PanelTabButtonTemplate")
 		tab:SetText(label)
 		tab:SetID(i)
@@ -188,10 +237,10 @@ local function createTabs()
 		end
 		prevTab = tab
 		tabButtons[i] = tab
-		ns.RegisterTourTarget("tab." .. label:lower(), tab)
+		ns.RegisterTourTarget("tab." .. spec.id, tab)
 	end
 	if PanelTemplates_SetNumTabs then
-		PanelTemplates_SetNumTabs(mainFrame, #TAB_LABELS)
+		PanelTemplates_SetNumTabs(mainFrame, #tabs)
 		PanelTemplates_SetTab(mainFrame, 1)
 	end
 	mainFrame.selectedTab = 1
@@ -217,7 +266,6 @@ local function createMainFrame()
 	end
 	mainFrame:SetFrameStrata("HIGH")
 	mainFrame:SetToplevel(true)
-	mainFrame:SetMovable(true)
 	mainFrame:SetResizable(true)
 	mainFrame:SetClampedToScreen(true)
 	if mainFrame.SetResizeBounds then
@@ -226,13 +274,7 @@ local function createMainFrame()
 	if mainFrame.SetDontSavePosition then
 		mainFrame:SetDontSavePosition(true)
 	end
-	mainFrame:EnableMouse(true)
-	mainFrame:RegisterForDrag("LeftButton")
-	mainFrame:SetScript("OnDragStart", mainFrame.StartMoving)
-	mainFrame:SetScript("OnDragStop", function()
-		mainFrame:StopMovingOrSizing()
-		savePosition()
-	end)
+	ns.MakeMovable(mainFrame, savePosition)
 	local skinned = Skin.Window(mainFrame)
 	if not skinned then
 		mainFrame:SetBackdrop({
@@ -315,20 +357,22 @@ local function createMainFrame()
 	ns.AttachTooltip(footerData, "Thanks to Exehn for the wonderful DungeonJournal quest data!")
 	mainFrame.footerData = footerData
 
+	tabs = tabList()
+	for i, spec in ipairs(tabs) do
+		tabIndex[spec.id] = i
+	end
 	createTabs()
 
-	for i = 1, #TAB_LABELS do
+	for i = 1, #tabs do
 		local content = CreateFrame("Frame", nil, mainFrame)
 		content:SetPoint("TOPLEFT", 0, skinned and -SKINNED_CONTENT_TOP or -CONTENT_TOP)
 		content:SetPoint("BOTTOMRIGHT", 0, 44)
 		content:Hide()
 		contents[i] = content
 	end
-	createDungeonsContent(contents[TAB_DUNGEONS])
-	ns.BuildRosterPanel(contents[TAB_ROSTER])
-	ns.BuildPartyPanel(contents[TAB_PARTY])
-	ns.BuildOptionsPanel(contents[TAB_OPTIONS])
-	ns.BuildAboutPanel(contents[TAB_ABOUT])
+	for i, spec in ipairs(tabs) do
+		buildTab(spec, contents[i])
+	end
 
 	local resizeGrip = createResizeGrip()
 	Skin.OnChanged(function() ns.RefreshAll() end)
@@ -387,6 +431,10 @@ function ns.SetMainWindowScale(scale)
 	end
 end
 
+function ns.MainFrameBuilt()
+	return mainFrame ~= nil
+end
+
 function ns.EnsureMainFrame()
 	if not mainFrame then
 		createMainFrame()
@@ -407,8 +455,12 @@ function ns.ShowMainWindow()
 	ns.EnsureMainFrame():Show()
 end
 
-local function goToTab(index)
+local function goToTab(id)
 	ns.EnsureMainFrame()
+	local index = tabIndex[id]
+	if not index then
+		return false
+	end
 	mainFrame:Show()
 	if mainFrame.isMinimized then
 		mainFrame.SetMinimized(false)
@@ -416,15 +468,14 @@ local function goToTab(index)
 	if mainFrame.selectedTab ~= index then
 		setTab(index)
 	end
+	return true
 end
 
-function ns.SelectDungeonsTab() goToTab(TAB_DUNGEONS) end
-function ns.SelectRosterTab() goToTab(TAB_ROSTER) end
-function ns.SelectPartyTab() goToTab(TAB_PARTY) end
-function ns.SelectOptionsTab() goToTab(TAB_OPTIONS) end
-function ns.SelectAboutTab() goToTab(TAB_ABOUT) end
-
-local TAB_INDEX = { dungeons = TAB_DUNGEONS, roster = TAB_ROSTER, party = TAB_PARTY, options = TAB_OPTIONS, about = TAB_ABOUT }
+function ns.SelectDungeonsTab() goToTab("dungeons") end
+function ns.SelectRosterTab() goToTab("roster") end
+function ns.SelectPartyTab() goToTab("party") end
+function ns.SelectOptionsTab() goToTab("options") end
+function ns.SelectAboutTab() goToTab("about") end
 
 -- the character the Dungeons tab answers for: nil is the one logged in
 function ns.ViewingCharacter()
@@ -442,16 +493,13 @@ end
 
 -- a Roster cell: that character's view of that dungeon
 function ns.ViewDungeonAs(key, dungeonName)
-	goToTab(TAB_DUNGEONS)
+	goToTab("dungeons")
 	ns.selectedDungeon, ns.openedElsewhere = dungeonName, true
 	ns.SetViewing(key)
 end
 
-function ns.SelectMainTab(name)
-	local index = TAB_INDEX[name]
-	if index then
-		goToTab(index)
-	end
+function ns.SelectMainTab(id)
+	return goToTab(id)
 end
 
 local refreshPending = false
@@ -476,6 +524,7 @@ local function refreshAllNow()
 	if ns.RefreshParty then
 		ns.RefreshParty()
 	end
+	refreshPluginTabs()
 	ns.RefreshFooter()
 end
 

@@ -1,7 +1,9 @@
 local ns = WorthPreparing
 local Skin = ns.Skin
 
-local expanded = { [1] = true }
+-- by block key ("wp:0.2.2", "loot:0.1"); each add-on's newest block starts open
+local expanded = {}
+local expandedInit = false
 local scroll, scrollChild
 local pool = {}
 local used = 0
@@ -21,14 +23,40 @@ local function isNewerVersion(a, b)
 	return false
 end
 
-local function expandMissedVersions()
-	local from = ns.UpdatedFromVersion
-	if not from then
-		return
+-- Worth Preparing's releases and each add-on's (UI/API.lua RegisterChangelog), one list: unreleased first,
+-- then newest first by date. Each block: entry, key, label ("" or "Loot "), tour id, its own position
+local function blocks()
+	local list = {}
+	local function add(entries, id, label, tourPrefix, updatedFrom)
+		for i, entry in ipairs(entries) do
+			list[#list + 1] = {
+				entry = entry, key = id .. ":" .. entry.version, label = label, own = i,
+				tour = tourPrefix .. entry.version, from = updatedFrom, order = #list + 1,
+			}
+		end
 	end
-	for index, entry in ipairs(ns.CHANGELOG) do
-		if isNewerVersion(entry.version, from) then
-			expanded[index] = true
+	add(ns.CHANGELOG, "wp", "", "v", ns.UpdatedFromVersion)
+	for _, spec in ipairs(ns.pluginChangelogs or {}) do
+		add(spec.entries, spec.id, spec.label .. " ", spec.id .. ":v", ns.PluginUpdatedFrom and ns.PluginUpdatedFrom[spec.id])
+	end
+	table.sort(list, function(a, b)
+		local ua, ub = not a.entry.shipped, not b.entry.shipped
+		if ua ~= ub then
+			return ua
+		end
+		local da, db = a.entry.date or "", b.entry.date or ""
+		if da ~= db then
+			return da > db
+		end
+		return a.order < b.order
+	end)
+	return list
+end
+
+local function expandMissedVersions()
+	for _, block in ipairs(blocks()) do
+		if block.from and isNewerVersion(block.entry.version, block.from) then
+			expanded[block.key] = true
 		end
 	end
 end
@@ -80,31 +108,35 @@ local function addGlow(button)
 	return glow
 end
 
-local function getTourButton(version)
-	local button = tourButtons[version]
+-- tour: its id ("v0.2", "loot:v0.1"), name: what the button says it's about ("0.2", "Loot 0.1").
+-- Worth Preparing's own keep their old seen-keys (the bare version)
+local function getTourButton(tour, name)
+	local seenKey = tour:match("^v(.+)$") or tour
+	local button = tourButtons[tour]
 	if not button then
 		button = CreateFrame("Button", nil, scrollChild, "UIPanelButtonTemplate")
-		button:SetSize(170, 20)
-		button:SetText("Tour what's new in " .. version)
-		button:SetScript("OnClick", function() ns.StartTour("v" .. version) end)
+		button:SetText("Tour what's new in " .. name)
+		local fs = button:GetFontString()
+		button:SetSize(math.max(170, (fs and tonumber(fs:GetStringWidth()) or 150) + 30), 20)
+		button:SetScript("OnClick", function() ns.StartTour(tour) end)
 		Skin.Button(button)
 		button:HookScript("OnEnter", function(self)
-			glowing[version] = nil
+			glowing[tour] = nil
 			if self.glow then
 				self.glow:Hide()
 			end
 		end)
-		tourButtons[version] = button
+		tourButtons[tour] = button
 	end
-	if not ns.WasFeatureTourSeen(version) then
-		ns.MarkFeatureTourSeen(version)
-		glowing[version] = true
+	if not ns.WasFeatureTourSeen(seenKey) then
+		ns.MarkFeatureTourSeen(seenKey)
+		glowing[tour] = true
 	end
-	if glowing[version] and not button.glow then
+	if glowing[tour] and not button.glow then
 		button.glow = addGlow(button)
 	end
 	if button.glow then
-		button.glow:SetShown(glowing[version] == true)
+		button.glow:SetShown(glowing[tour] == true)
 	end
 	button:ClearAllPoints()
 	button:Show()
@@ -139,21 +171,32 @@ local function layout()
 	scrollChild:SetWidth(width)
 	local y = -4
 
-	for index, entry in ipairs(ns.CHANGELOG) do
+	local list = blocks()
+	if not expandedInit and list[1] then
+		for _, block in ipairs(list) do
+			if block.own == 1 then
+				expanded[block.key] = true
+			end
+		end
+		expandedInit = true
+	end
+	for _, block in ipairs(list) do
+		local entry, key = block.entry, block.key
 		local header = getHeader()
 		header:SetPoint("TOPLEFT", 0, y)
 		header:SetPoint("RIGHT", scrollChild, "RIGHT", -4, 0)
 		local tag = entry.shipped and "" or "  |cffff6060(unreleased)|r"
-		header.text:SetText((expanded[index] and "[-] " or "[+] ") .. "v" .. entry.version .. ((entry.date or "") ~= "" and (" - " .. entry.date) or "") .. tag)
+		header.text:SetText((expanded[key] and "[-] " or "[+] ") .. block.label .. "v" .. entry.version
+			.. ((entry.date or "") ~= "" and (" - " .. entry.date) or "") .. tag)
 		header:SetScript("OnClick", function()
-			expanded[index] = not expanded[index]
+			expanded[key] = not expanded[key]
 			layout()
 		end)
 		y = y - 22
 
-		if expanded[index] then
-			if index <= FEATURE_TOUR_VERSIONS and ns.TOURS and ns.TOURS["v" .. entry.version] then
-				local button = getTourButton(entry.version)
+		if expanded[key] then
+			if block.own <= FEATURE_TOUR_VERSIONS and ns.TOURS and ns.TOURS[block.tour] then
+				local button = getTourButton(block.tour, block.label .. entry.version)
 				button:SetPoint("TOPLEFT", 16, y - 2)
 				y = y - 30
 			end
@@ -226,7 +269,16 @@ function ns.BuildAboutPanel(parent)
 
 	local version = Skin.Text(header, "ARTWORK", "GameFontHighlightSmall")
 	version:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
-	version:SetText("Version " .. tostring(ns.GetAddonVersion()))
+	-- with any add-ons that contribute here: "Version 0.2.2  |  Loot 0.1"
+	local versions = { "Version " .. tostring(ns.GetAddonVersion()) }
+	local meta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+	for _, spec in ipairs(ns.pluginChangelogs or {}) do
+		local v = meta and spec.addon and meta(spec.addon, "Version")
+		if v then
+			versions[#versions + 1] = spec.label .. " " .. v
+		end
+	end
+	version:SetText(table.concat(versions, "  \124\124  "))
 
 	local patchCheck = ns.CreateSmallCheckbox(header, 24, ns.GetSettings().showPatchNotesOnUpdate,
 		function(checked) ns.GetSettings().showPatchNotesOnUpdate = checked end)
@@ -234,7 +286,7 @@ function ns.BuildAboutPanel(parent)
 	local patchCheckLabel = Skin.Text(header, "ARTWORK", "GameFontHighlightSmall")
 	patchCheckLabel:SetPoint("LEFT", patchCheck, "RIGHT", 2, 0)
 	patchCheckLabel:SetText("Show patch notes for new versions")
-	ns.AttachTooltip(patchCheck, "Opens this tab once after Worth Preparing updates to a new version.")
+	ns.AttachTooltip(patchCheck, "Opens this tab once after Worth Preparing, or an add-on of its like Worth Preparing: Loot, updates to a new version.")
 
 	local tourButton = ns.CreateButton(header, "Take the Tour", 120, 20, function() ns.StartTour("basics") end,
 		"A quick walk through the basics, about a minute.")

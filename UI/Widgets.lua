@@ -33,7 +33,6 @@ function ns.CreateDropdown(parent, options, isSelected, onChange, width, height,
 			if scrollHeight then
 				rootDescription:SetScrollMode(scrollHeight)
 			end
-			Skin.StyleMenu(rootDescription)
 		end)
 	else
 		dropdown = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
@@ -258,16 +257,36 @@ function ns.RestorePopupPosition(frame, key, point, relativePoint, x, y)
 	end
 end
 
+-- moves from the first pixel; OnDragStart waits for the game's drag threshold
+function ns.MakeMovable(frame, onStop)
+	frame:SetMovable(true)
+	frame:EnableMouse(true)
+	local function stop(self)
+		if not self.wpMoving then
+			return
+		end
+		self.wpMoving = nil
+		self:StopMovingOrSizing()
+		if onStop then
+			onStop(self)
+		end
+	end
+	frame:SetScript("OnMouseDown", function(self, button)
+		-- a frame holding secure buttons can't move mid-fight
+		if button == "LeftButton" and not (InCombatLockdown() and self:IsProtected()) then
+			self.wpMoving = true
+			self:StartMoving()
+		end
+	end)
+	frame:SetScript("OnMouseUp", stop)
+	frame:HookScript("OnHide", stop)
+end
+
 function ns.MakePopupDraggable(frame, key)
 	if frame.SetDontSavePosition then
 		frame:SetDontSavePosition(true)
 	end
-	frame:SetMovable(true)
-	frame:EnableMouse(true)
-	frame:RegisterForDrag("LeftButton")
-	frame:SetScript("OnDragStart", frame.StartMoving)
-	frame:SetScript("OnDragStop", function(self)
-		self:StopMovingOrSizing()
+	ns.MakeMovable(frame, function(self)
 		ns.SavePopupPosition(self, key)
 	end)
 end
@@ -343,6 +362,69 @@ function ns.CreatePageBar(parent, onPrev, onNext, tooltip, relayout)
 	return bar
 end
 
+-- a stretchable search field with a placeholder and an x to clear; onChange(text) on every edit
+function ns.CreateSearchBox(parent, placeholderText, onChange)
+	local search = ns.CreateSmallEditBox(parent, 100, 20)
+	search:SetJustifyH("LEFT")
+	search:SetTextInsets(8, 24, 0, 0)
+	local placeholder = ns.CreateLabel(search, placeholderText, "GameFontDisableSmall")
+	placeholder:SetPoint("LEFT", 8, 0)
+	placeholder:SetPoint("RIGHT", -24, 0)
+	placeholder:SetWordWrap(false)
+	local clear = CreateFrame("Button", nil, search)
+	clear:SetSize(14, 14)
+	clear:SetPoint("RIGHT", -5, 0)
+	clear:SetNormalTexture("Interface\\FriendsFrame\\ClearBroadcastIcon")
+	clear:GetNormalTexture():SetAlpha(0.6)
+	clear:SetScript("OnEnter", function(self) self:GetNormalTexture():SetAlpha(1) end)
+	clear:SetScript("OnLeave", function(self) self:GetNormalTexture():SetAlpha(0.6) end)
+	clear:SetScript("OnClick", function()
+		search:SetText("")
+		search:ClearFocus()
+	end)
+	clear:Hide()
+	search:SetScript("OnTextChanged", function(self)
+		local text = self:GetText() or ""
+		placeholder:SetShown(text == "")
+		clear:SetShown(text ~= "")
+		onChange(text)
+	end)
+	search:SetScript("OnEscapePressed", function(self)
+		self:SetText("")
+		self:ClearFocus()
+	end)
+	search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+	search.placeholder, search.clear = placeholder, clear
+	return search
+end
+
+-- Worth Saying's Rehearse pulse: themes pulse an accent glow, the stock look the button's own alpha
+function ns.SetPulsing(btn, on)
+	if on and not btn.pulse then
+		local glow = Skin.CreateGlow(btn)
+		local pulse = (glow or btn):CreateAnimationGroup()
+		pulse:SetLooping("BOUNCE")
+		local fade = pulse:CreateAnimation("Alpha")
+		fade:SetFromAlpha(1)
+		fade:SetToAlpha(glow and 0.1 or 0.35)
+		fade:SetDuration(1)
+		fade:SetSmoothing("IN_OUT")
+		btn.pulse, btn.glow = pulse, glow
+	end
+	if not btn.pulse then
+		return
+	end
+	if btn.glow then
+		btn.glow:SetShown(on)
+	end
+	if on and not btn.pulse:IsPlaying() then
+		btn.pulse:Play()
+	elseif not on then
+		btn.pulse:Stop()
+		btn:SetAlpha(1)
+	end
+end
+
 function ns.CreateLabel(parent, text, template)
 	local fs = Skin.Text(parent, "ARTWORK", template or "GameFontNormalSmall")
 	fs:SetText(text or "")
@@ -371,11 +453,7 @@ function ns.CreatePopupFrame(globalName, width, height, title, positionKey)
 		ns.RestorePopupPosition(popup, positionKey)
 	else
 		popup:SetPoint("CENTER")
-		popup:SetMovable(true)
-		popup:EnableMouse(true)
-		popup:RegisterForDrag("LeftButton")
-		popup:SetScript("OnDragStart", popup.StartMoving)
-		popup:SetScript("OnDragStop", popup.StopMovingOrSizing)
+		ns.MakeMovable(popup)
 	end
 
 	if not skinned then
@@ -389,6 +467,7 @@ function ns.CreatePopupFrame(globalName, width, height, title, positionKey)
 	close:SetPoint("TOPRIGHT", 2, 2)
 	close:SetScript("OnClick", function() popup:Hide() end)
 	Skin.CloseButton(close, popup)
+	popup.close = close
 
 	popup.title = Skin.Text(popup, "ARTWORK", "GameFontNormalLarge")
 	popup.title:SetPoint("TOP", 0, -18)

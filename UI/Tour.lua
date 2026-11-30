@@ -2,7 +2,8 @@ local ns = WorthPreparing
 local Skin = ns.Skin
 
 -- Tour engine from Worth Remembering.
--- step = { title, text, tab? ("dungeons" | "roster" | "party" | "options" | "about"), target? (ns.RegisterTourTarget
+-- step = { title, text, tab? ("dungeons" | "roster" | "party" | "options" | "about", or an add-on tab's id),
+--   page? (an Options page: an add-on's id), onlyWith? (an add-on that must be loaded for this step), target? (ns.RegisterTourTarget
 --   name) or box? (Options section box title, scrolled to), side? ("below" | "above" | "left" |
 --   "right" | "center"), also? + alsoSide? (a second target with its own arrow and glow),
 --   marks? (targets that get a faint box, no arrow), hook? (a STEP_HOOKS name below) }
@@ -55,7 +56,7 @@ ns.TOURS = {
 			text = "Pick what the guide uses: Shortest Path Forever, TomTom, or the game's default map pin. Automatic picks the best one you have.",
 		},
 		{
-			tab = "options", box = "Window", side = "below",
+			tab = "options", box = "General", side = "below",
 			title = "Make it yours",
 			text = "Themes (Default, Dark or EllesmereUI), a font, opacity, scale and more.",
 		},
@@ -593,7 +594,8 @@ function ns.ShowTourStep(index)
 	if tab and ns.SelectMainTab then
 		ns.SelectMainTab(tab)
 	end
-	if step.page and ns.SelectOptionsSubTab then
+	-- Options has a page per add-on: a step without one means Worth Preparing's own
+	if tab == "options" and ns.SelectOptionsSubTab then
 		ns.SelectOptionsSubTab(step.page)
 	end
 	if step.box then
@@ -619,9 +621,43 @@ function ns.ShowTourStep(index)
 	end)
 end
 
+-- a tour as it runs: add-ons' steps spliced in (UI/API.lua), and steps for add-ons that aren't loaded left out
+local function compose(id)
+	local base = ns.TOURS[id]
+	if not base then
+		return nil
+	end
+	local steps = {}
+	for _, step in ipairs(base) do
+		steps[#steps + 1] = step
+	end
+	for _, addition in ipairs((ns.tourAdditions or {})[id] or {}) do
+		local at = #steps + 1
+		for i, step in ipairs(steps) do
+			if addition.before and (step.target == addition.before or step.id == addition.before) then
+				at = i
+				break
+			end
+		end
+		for n, step in ipairs(addition.steps) do
+			table.insert(steps, at + n - 1, step)
+		end
+	end
+	local loaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+	local kept = {}
+	for _, step in ipairs(steps) do
+		if not step.onlyWith or (loaded and loaded(step.onlyWith)) then
+			kept[#kept + 1] = step
+		end
+	end
+	return kept
+end
+
+ns.TourSteps = compose
+
 function ns.StartTour(id)
-	local steps = ns.TOURS[id or "basics"]
-	if not steps then
+	local steps = compose(id or "basics")
+	if not steps or #steps == 0 then
 		return
 	end
 	if not callout then
@@ -666,9 +702,30 @@ StaticPopupDialogs["WPREP_TOUR_OFFER"] = {
 	preferredIndex = 3,
 }
 
--- once per account, the first time the window opens
+StaticPopupDialogs["WPREP_ADDON_TOUR_OFFER"] = {
+	text = "%s is new here.\n\nWant a quick look at what it adds to Worth Preparing?",
+	button1 = "Show me",
+	button2 = "No thanks",
+	OnAccept = function(_, data)
+		ns.StartTour(data)
+	end,
+	timeout = 0,
+	whileDead = true,
+	hideOnEscape = true,
+	preferredIndex = 3,
+}
+
+-- once per account, the first time the window opens; an add-on that arrives later offers its own, once
 function ns.OfferTourOnce()
 	if ns.WasTourOffered() then
+		local intro = ns.PendingIntros and table.remove(ns.PendingIntros, 1)
+		if intro then
+			local meta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+			local title = (meta and meta(intro.addon, "Title")) or intro.addon
+			C_Timer.After(0.3, function()
+				StaticPopup_Show("WPREP_ADDON_TOUR_OFFER", title, nil, intro.id)
+			end)
+		end
 		return
 	end
 	ns.MarkTourOffered()

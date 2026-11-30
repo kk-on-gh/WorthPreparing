@@ -21,6 +21,7 @@ ns.Defaults = {
 		guideWindow = true,
 		waypoints = "auto",
 		showArt = true,
+		chatMessages = true,
 		showPatchNotesOnUpdate = true,
 		rosterHidden = {},
 		rosterAllDungeons = false,
@@ -50,7 +51,16 @@ function ns.GetAddonVersion()
 	return get and get(ns.name, "Version") or "?"
 end
 
+-- false when the "Show messages in chat" option is off; it covers add-ons built on Worth Preparing too
+function ns.ChatAllowed()
+	local settings = ns.db and ns.db.settings
+	return not (settings and settings.chatMessages == false)
+end
+
 function ns.Print(msg)
+	if not ns.ChatAllowed() then
+		return
+	end
 	DEFAULT_CHAT_FRAME:AddMessage("|cffd9a54aWorth Preparing|r: " .. tostring(msg))
 end
 

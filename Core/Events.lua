@@ -114,6 +114,29 @@ frame:SetScript("OnEvent", function(_, event, arg1)
 		end
 		local version = ns.GetAddonVersion()
 		local lastSeen = ns.GetLastSeenVersion()
+		-- add-ons that contribute patch notes: an update opens them too; one that's new offers its own tour
+		-- to people who'd already had their Worth Preparing tour
+		local addonUpdated = false
+		ns.PluginUpdatedFrom, ns.PendingIntros = {}, {}
+		local meta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+		for _, spec in ipairs(ns.pluginChangelogs or {}) do
+			local current = meta and spec.addon and meta(spec.addon, "Version")
+			local seen = ns.PluginSeenVersion(spec.id)
+			if current and seen == nil then
+				if ns.WasTourOffered() and ns.pluginIntros[spec.id] then
+					ns.PendingIntros[#ns.PendingIntros + 1] = { id = ns.pluginIntros[spec.id], addon = spec.addon }
+				end
+			elseif current and seen ~= current then
+				ns.PluginUpdatedFrom[spec.id] = seen
+				addonUpdated = true
+			end
+			if current then
+				ns.SetPluginSeenVersion(spec.id, current)
+			end
+		end
+		if addonUpdated and version == lastSeen and ns.GetSettings().showPatchNotesOnUpdate then
+			C_Timer.After(1, function() pcall(ns.SelectAboutTab) end)
+		end
 		if version and version ~= lastSeen then
 			ns.UpdatedFromVersion = lastSeen
 			ns.SetLastSeenVersion(version)

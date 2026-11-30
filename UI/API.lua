@@ -1,0 +1,249 @@
+local ns = WorthPreparing
+
+-- WorthPreparing.API: the supported surface for add-ons that build on Worth Preparing.
+-- Anything else on WorthPreparing is internal and can change in any release.
+-- version bumps only on a breaking change; additions keep it.
+local API = { version = 1 }
+ns.API = API
+ns.pluginTabs = {}
+
+local CORE_IDS = { dungeons = true, roster = true, party = true, options = true, about = true }
+
+-- spec: id, label, build(content) once, refresh() whenever the tab is showing and Worth Preparing refreshes,
+-- addon (its folder name) and version (for /wprep debug), debug() its own lines for the report. Register while loading: the window takes its tabs when first built.
+function API.RegisterTab(spec)
+	if type(spec) ~= "table" or type(spec.id) ~= "string" or type(spec.label) ~= "string" or type(spec.build) ~= "function" then
+		error("WorthPreparing.API.RegisterTab: needs id, label and build", 2)
+	end
+	if CORE_IDS[spec.id] then
+		error("WorthPreparing.API.RegisterTab: \"" .. spec.id .. "\" is taken", 2)
+	end
+	for _, tab in ipairs(ns.pluginTabs) do
+		if tab.id == spec.id then
+			error("WorthPreparing.API.RegisterTab: \"" .. spec.id .. "\" is already registered", 2)
+		end
+	end
+	if ns.MainFrameBuilt() then
+		ns.Debug.Log("api", "tab " .. spec.id .. " registered after the window was built")
+		return false
+	end
+	ns.pluginTabs[#ns.pluginTabs + 1] = {
+		id = spec.id,
+		label = spec.label,
+		build = spec.build,
+		refresh = spec.refresh,
+		addon = spec.addon,
+		version = spec.version,
+		debug = spec.debug,
+		plugin = true,
+	}
+	return true
+end
+
+-- spec: id, label, build(page) once, returning the height it used; addon. Shows as its own page in Options.
+-- Register while loading, like tabs.
+ns.pluginOptions = {}
+function API.RegisterOptions(spec)
+	if type(spec) ~= "table" or type(spec.id) ~= "string" or type(spec.label) ~= "string" or type(spec.build) ~= "function" then
+		error("WorthPreparing.API.RegisterOptions: needs id, label and build", 2)
+	end
+	for _, page in ipairs(ns.pluginOptions) do
+		if page.id == spec.id then
+			error("WorthPreparing.API.RegisterOptions: \"" .. spec.id .. "\" is already registered", 2)
+		end
+	end
+	if ns.MainFrameBuilt() then
+		ns.Debug.Log("api", "options " .. spec.id .. " registered after the window was built")
+		return false
+	end
+	ns.pluginOptions[#ns.pluginOptions + 1] = { id = spec.id, label = spec.label, build = spec.build, addon = spec.addon }
+	return true
+end
+
+-- spec: id, label (for "showing <label> instead"), addon, wants() whether it has something to show right now,
+-- build(holder) once, refresh(holder) on every refresh while it's showing, title() for the window's title.
+-- Guide Me's small window lends itself to the first that wants it, whenever Guide Me has nothing to show there:
+-- paused inside a dungeon, or not running. Register while loading, like tabs.
+ns.guidePanels = {}
+function API.RegisterGuidePanel(spec)
+	if type(spec) ~= "table" or type(spec.id) ~= "string" or type(spec.label) ~= "string"
+		or type(spec.wants) ~= "function" or type(spec.build) ~= "function" then
+		error("WorthPreparing.API.RegisterGuidePanel: needs id, label, wants and build", 2)
+	end
+	for _, panel in ipairs(ns.guidePanels) do
+		if panel.id == spec.id then
+			error("WorthPreparing.API.RegisterGuidePanel: \"" .. spec.id .. "\" is already registered", 2)
+		end
+	end
+	ns.guidePanels[#ns.guidePanels + 1] = {
+		id = spec.id, label = spec.label, addon = spec.addon, wants = spec.wants,
+		build = spec.build, refresh = spec.refresh, title = spec.title,
+	}
+	return true
+end
+
+-- redraw Guide Me's small window soon (coalesced), for a panel whose content changed
+function API.RefreshGuideWindow()
+	ns.RefreshAll()
+end
+
+-- bring the small window back after it was closed (a panel that wants it, or Guide Me)
+function API.ShowGuideWindow()
+	ns.ShowGuideWindow()
+end
+
+-- the dungeons you're standing in: one name, or each wing for an instance with several (Scarlet Monastery); {} outside
+function API.CurrentDungeons()
+	local names = {}
+	for _, d in ipairs((ns.Journal.DungeonsForInstance())) do
+		names[#names + 1] = d.name
+	end
+	return names
+end
+
+-- About and the tours, for add-ons (UI/About.lua, UI/Tour.lua) ----------------------------------------
+
+-- spec: id (short, used in keys), label (e.g. "Loot", shown before its versions), addon (folder name),
+-- entries (newest first, the shape of Worth Preparing's own ns.CHANGELOG). Their releases list in About
+-- among Worth Preparing's, as their own blocks; an update opens the patch notes like Worth Preparing's does
+ns.pluginChangelogs = {}
+function API.RegisterChangelog(spec)
+	if type(spec) ~= "table" or type(spec.id) ~= "string" or type(spec.label) ~= "string" or type(spec.entries) ~= "table" then
+		error("WorthPreparing.API.RegisterChangelog: needs id, label and entries", 2)
+	end
+	ns.pluginChangelogs[#ns.pluginChangelogs + 1] = { id = spec.id, label = spec.label, addon = spec.addon, entries = spec.entries }
+	return true
+end
+
+-- a tour of the add-on's own. id: "<add-on id>:<name>"; "<add-on id>:v<version>" is that release's "what's
+-- new" tour (a button on it in About). intro = true: offered once to people who already had Worth
+-- Preparing when the add-on arrived (newcomers get its steps in the basics tour instead)
+ns.pluginIntros = {}
+function API.RegisterTour(id, steps, intro)
+	if type(id) ~= "string" or not id:find(":", 1, true) or type(steps) ~= "table" then
+		error("WorthPreparing.API.RegisterTour: needs an id like \"loot:intro\" and steps", 2)
+	end
+	ns.TOURS[id] = steps
+	if intro then
+		ns.pluginIntros[id:match("^([^:]+)")] = id
+	end
+	return true
+end
+
+-- steps spliced into one of Worth Preparing's tours ("basics", "v0.2"...), before the step whose target
+-- (or id) is `before`, else at the end. A step's onlyWith = "<add-on folder>" keeps it out when that's not loaded
+ns.tourAdditions = {}
+function API.AddTourSteps(tourID, steps, before)
+	if type(tourID) ~= "string" or type(steps) ~= "table" then
+		error("WorthPreparing.API.AddTourSteps: needs a tour id and steps", 2)
+	end
+	ns.tourAdditions[tourID] = ns.tourAdditions[tourID] or {}
+	table.insert(ns.tourAdditions[tourID], { steps = steps, before = before })
+	return true
+end
+
+-- a frame (or { first, last } pair, or a function returning either) a tour step can point at. Prefix the
+-- name with the add-on's id ("loot.list")
+function API.RegisterTourTarget(name, target)
+	ns.RegisterTourTarget(name, target)
+end
+
+function API.ShowTab(id)
+	return ns.SelectMainTab(id)
+end
+
+-- every dungeon Worth Preparing lists, in DungeonJournal's order: { name, min, max, levelText, location, icon }
+local dungeonList
+function API.Dungeons()
+	if not dungeonList then
+		local source = ns.Journal.Dungeons()
+		if #source == 0 then
+			return {}
+		end
+		dungeonList = {}
+		for i, d in ipairs(source) do
+			dungeonList[i] = { name = d.name, min = d.min, max = d.max, levelText = d.levelText, location = d.location, icon = d.icon }
+		end
+	end
+	return dungeonList
+end
+
+-- the dungeon open in the Dungeons tab (shared with the Party tab and add-on tabs), or nil
+function API.SelectedDungeon()
+	local dungeon = ns.SelectedDungeon()
+	return dungeon and dungeon.name or nil
+end
+
+function API.SelectDungeon(name)
+	ns.SelectDungeon(name)
+end
+
+-- by name or short name (bfd, zf): the dungeon's name, or nil
+function API.FindDungeon(query)
+	local dungeon = ns.Journal.FindDungeon(query)
+	return dungeon and dungeon.name or nil
+end
+
+-- Worth Preparing's own "around my level" rule
+function API.IsAroundLevel(name, level)
+	local dungeon = ns.Journal.Find(name)
+	return dungeon ~= nil and ns.Readiness.NearLevel(dungeon, level)
+end
+
+-- Worth Preparing's verdict on a dungeon for this character: "ready", "missing", "low", "turnin", "after",
+-- "done" or "none", and its short text ("Ready", "2 missing"); nil for a dungeon it doesn't list
+function API.Verdict(name)
+	local dungeon = ns.Journal.Find(name)
+	if not dungeon then
+		return nil
+	end
+	local ok, result = pcall(ns.Readiness.Evaluate, dungeon)
+	if not ok or not result then
+		return nil
+	end
+	return result.verdict, (ns.Readiness.Describe(result))
+end
+
+-- the Blizzard art Worth Preparing shows for a dungeon: art, crop {left, right, top, bottom}, aspect
+-- (width / height of the whole texture); nil when there's none or the "dungeon art" option is off
+function API.DungeonArt(name)
+	if not ns.GetSettings().showArt then
+		return nil
+	end
+	return ns.Art.ForDungeon(name)
+end
+
+-- Worth Preparing's "Show messages in chat" option: add-ons check it before printing
+function API.ChatAllowed()
+	return ns.ChatAllowed()
+end
+
+function API.PlayerLevel()
+	return ns.PlayerLevel()
+end
+
+-- a coalesced refresh of the whole window, add-on tabs included
+function API.Refresh()
+	ns.RefreshAll()
+end
+
+-- the same widgets and theme painters Worth Preparing uses, so an add-on tab matches every theme
+API.UI = {
+	Skin = ns.Skin,
+	COLORS = ns.COLORS,
+	ColorText = ns.ColorText,
+	CreateButton = ns.CreateButton,
+	CreateLabel = ns.CreateLabel,
+	CreateDropdown = ns.CreateDropdown,
+	CreateSearchBox = ns.CreateSearchBox,
+	CreateSmallCheckbox = ns.CreateSmallCheckbox,
+	SetPulsing = ns.SetPulsing,
+	CreateSectionBox = ns.CreateSectionBox,
+	CreateOptionCheckbox = ns.CreateOptionCheckbox,
+	CreateSmallEditBox = ns.CreateSmallEditBox,
+	CreateSmallSlider = ns.CreateSmallSlider,
+	AttachTooltip = ns.AttachTooltip,
+	AttachHookTooltip = ns.AttachHookTooltip,
+	SetGentleScroll = ns.SetGentleScroll,
+	ApplyPanelBackdrop = ns.ApplyPanelBackdrop,
+}

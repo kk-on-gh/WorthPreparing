@@ -74,6 +74,12 @@ end
 
 local choiceEnd = J.ChoiceEnd
 
+-- a stop at the quest's hand-in because nothing marks where its objective is
+local function handInTitle(row, base)
+	local who = type(row.handInTo) == "string" and row.handInTo:match("^([^,]+)") or "its quest giver"
+	return base .. " (hand in to " .. who .. " once it's done)"
+end
+
 -- an objective stop: a sword when it's all killing
 local function objectiveKind(questID, details)
 	return J.IsKill(questID, details) and "kill" or "objective"
@@ -123,10 +129,12 @@ local function buildStops(dungeon)
 				if not spot and row.questWaypoint then
 					spot = J.QuestPOI(row.questWaypoint, row.poiMaps)
 				end
+				local handIn = not spot and row.handIn
+				spot = spot or handIn
 				if spot then
-					add({ key = "a" .. tostring(row.afterID) .. ":" .. (row.target and (row.target.kind or "spot") or "poi"),
-						spot = spot, title = rowTitle(row), row = row, questID = row.afterID,
-						kind = (row.afterKind == "objective" or not row.afterKind)
+					add({ key = "a" .. tostring(row.afterID) .. ":" .. (row.target and (row.target.kind or "spot") or (handIn and "hand" or "poi")),
+						spot = spot, title = handIn and handInTitle(row, rowTitle(row)) or rowTitle(row), row = row, questID = row.afterID,
+						kind = handIn and "turnin" or (row.afterKind == "objective" or not row.afterKind)
 							and objectiveKind(row.afterID, row.afterID == row.quest.id and row.quest or J.StepDetails(row.afterID))
 							or row.afterKind })
 				end
@@ -152,9 +160,10 @@ local function buildStops(dungeon)
 		-- no spot in the journal: where the game's own map marks it; without either, nothing to plan for this one
 		local poi = row.state == "missing" and not row.target and not goals and row.questWaypoint
 			and J.QuestPOI(row.questWaypoint, row.poiMaps) or nil
+		local handIn = row.state == "missing" and not row.target and not goals and not poi and row.handIn or nil
 		if row.routeItems then
 			itemStops(row.quest, row.name)
-		elseif row.state == "missing" and (row.target or goals or poi) then
+		elseif row.state == "missing" and (row.target or goals or poi or handIn) then
 			local quest = row.quest
 			local firstID = row.step and row.step.id or quest.id
 			local prev
@@ -164,10 +173,10 @@ local function buildStops(dungeon)
 						kind = goal.item and "item" or objectiveKind(firstID, J.StepDetails(firstID)) })
 				end
 			else
-				local target = row.target or poi
-				local kind = row.target and row.target.kind or "objective"
-				prev = add({ key = (row.step and "s" or "q") .. firstID .. ":" .. (row.target and (kind or "pickup") or "poi"),
-					spot = target, title = rowTitle(row), row = row, questID = firstID,
+				local target = row.target or poi or handIn
+				local kind = row.target and row.target.kind or (handIn and "turnin") or "objective"
+				prev = add({ key = (row.step and "s" or "q") .. firstID .. ":" .. (row.target and (kind or "pickup") or (handIn and "hand" or "poi")),
+					spot = target, title = handIn and handInTitle(row, rowTitle(row)) or rowTitle(row), row = row, questID = firstID,
 					kind = kind == "turnin" and "turnin"
 						or kind == "objective" and objectiveKind(firstID, row.step and J.StepDetails(firstID) or quest)
 						or (row.routeItems and "item") or "pickup" })
@@ -580,6 +589,13 @@ function G.GoTo(row)
 			poi.label = J.QuestName(row.questWaypoint)
 			if not ns.Waypoints.Set(poi, rowTitle(row)) then
 				ns.Waypoints.OpenMap(poi)
+			end
+			return
+		end
+		if row.handIn then
+			ns.Print("Nothing marks where " .. J.QuestName(row.questWaypoint) .. "'s objective is, so this points at where it's handed in.")
+			if not ns.Waypoints.Set(row.handIn, handInTitle(row, rowTitle(row))) then
+				ns.Waypoints.OpenMap(row.handIn)
 			end
 			return
 		end

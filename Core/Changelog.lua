@@ -3,6 +3,24 @@ local ns = WorthPreparing
 -- mirrors CHANGELOG.md, newest first. the game can't read that file
 ns.CHANGELOG = {
 	{
+		version = "0.3", date = "2026-11-29", shipped = true,
+		sections = {
+			{ heading = "Added", items = {
+				"A \"Show messages in chat\" option (Options, General) that quiets every line Worth Preparing puts in chat.",
+				"The Guide Me window has a _ button, like the main window's, that folds it down to its title bar. + brings it back.",
+				"Other add-ons can now add a tab, an options page, their own patch notes and tour steps, and use the Guide Me window inside dungeons, like the upcoming Worth Preparing: Loot.",
+			}},
+			{ heading = "Changed", items = {
+				"Options: the Window section is now called General, and its switches sit in two rows under the sliders.",
+			}},
+			{ heading = "Fixed", items = {
+				"Opening one of Worth Preparing's menus could stop the game's own player menus from working in combat (\"tried to call the protected function\" when setting a role). Worth Preparing no longer restyles menus, so they keep the game's look; EllesmereUI still skins them.",
+				"Guide Me stopped with \"no known location\" on quests nothing marks on the map, like Nogg's Ring Redo (bring a ring, a bar and a gem to Nogg). It now heads for whoever takes the quest in, for when it's done, and so does Go.",
+				"Windows start moving as soon as you drag them, instead of after a short delay.",
+			}},
+		},
+	},
+	{
 		version = "0.2.1", date = "2026-11-28", shipped = true,
 		sections = {
 			{ heading = "Changed", items = {

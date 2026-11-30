@@ -47,6 +47,16 @@ function ns.MarkTourOffered()
 	ns.db.tourOffered = true
 end
 
+-- add-ons that contribute to About (UI/API.lua): the version last seen of each, by its id
+function ns.PluginSeenVersion(id)
+	return ns.db.pluginSeen and ns.db.pluginSeen[id]
+end
+
+function ns.SetPluginSeenVersion(id, version)
+	ns.db.pluginSeen = ns.db.pluginSeen or {}
+	ns.db.pluginSeen[id] = version
+end
+
 -- a version's "what's new" tour button glows until it's been shown once
 function ns.WasFeatureTourSeen(version)
 	return ns.db.seenFeatureTours ~= nil and ns.db.seenFeatureTours[version] == true
