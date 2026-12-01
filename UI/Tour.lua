@@ -72,6 +72,30 @@ ns.TOURS = {
 	},
 	-- "what's new" tours, one per version, started from that version's patch notes in About.
 	-- keep only the newest three, the About tab ignores older ones anyway
+	["v0.4"] = {
+		{
+			title = "What's new in 0.4",
+			text = "A quick look at hiding the dungeons you don't care about.",
+		},
+		{
+			tab = "dungeons", target = "dungeons.list", side = "right", also = "dungeons.filter", alsoSide = "right",
+			title = "Hide a dungeon",
+			text = "Right-click any dungeon in the list and pick \"Hide this dungeon\". Each character hides its own.\n\n"
+				.. "\"Hidden dungeons\" in the dropdown lists them, and right-clicking one there shows it again. "
+				.. "In a group, a dungeon only leaves the Party tab when everyone has hidden it.\n\nThanks to /u/ffball on Reddit for the idea!",
+		},
+		{
+			tab = "options", box = "Dungeon list", side = "below",
+			title = "Tidy the list",
+			text = "Two new options move finished dungeons, or ones with no quests for this character, to Hidden too. "
+				.. "One you show again stays in the list.\n\n\"Show them all again\" brings back everything this character hid.",
+		},
+		{
+			tab = "about",
+			title = "That's all for 0.4",
+			text = "Thanks for using Worth Preparing! Questions, ideas or bugs: my contact info is at the top right.",
+		},
+	},
 	["v0.2"] = {
 		{
 			title = "What's new in 0.2",

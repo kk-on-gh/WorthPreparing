@@ -52,7 +52,21 @@ local function header(out)
 	line(out, "Character: level ", ns.PlayerLevel(), " ", tostring(race), " ", tostring(class), ", ", tostring(UnitFactionGroup("player")))
 	local s = ns.GetSettings()
 	line(out, "Settings: theme ", s.theme, ", waypoints ", s.waypoints, ", share party ", tostring(s.shareParty),
-		", count class quests ", tostring(s.countClassQuests), ", list filter ", s.listFilter)
+		", count class quests ", tostring(s.countClassQuests), ", list filter ", s.listFilter,
+		", hide finished ", tostring(s.hideFinished), ", hide no quests ", tostring(s.hideNoQuests))
+	local hidden = {}
+	for name in pairs(ns.HiddenDungeons()) do
+		hidden[#hidden + 1] = name
+	end
+	table.sort(hidden)
+	line(out, "Hidden dungeons (this character): ", #hidden > 0 and table.concat(hidden, ", ") or "none")
+	local shownAgain = {}
+	local entry = ns.db.dungeonHiding and ns.db.dungeonHiding[ns.Characters.CurrentKey() or ""]
+	for name in pairs(entry and entry.shown or {}) do
+		shownAgain[#shownAgain + 1] = name
+	end
+	table.sort(shownAgain)
+	line(out, "Shown again by hand: ", #shownAgain > 0 and table.concat(shownAgain, ", ") or "none")
 	local spf = _G.ShortestPathForever
 	line(out, "Navigation: Shortest Path Forever ", (type(spf) == "table" and type(spf.API) == "table") and ("API v" .. tostring(spf.API.version) .. "." .. tostring(spf.API.minor)) or "no",
 		", TomTom ", type(_G.TomTom) == "table" and "yes" or "no")
@@ -139,7 +153,7 @@ local function guideSection(out)
 	if ns.GuideWindowState then
 		line(out, "Guide window: ", ns.GuideWindowState())
 	end
-	line(out, active, ns.Guide.Paused() and " (paused, inside)" or "", ", via ", tostring(backend),
+	line(out, active, ns.Guide.Paused() and (" (paused, inside " .. ns.Guide.PausedIn() .. ")") or "", ", via ", tostring(backend),
 		plan and (", " .. #plan.stops .. " stops, " .. (plan.refined and "travel times" or "straight lines") .. ", about " .. math.floor((plan.total or 0) / 60) .. " min") or "")
 	for i, stop in ipairs(plan and plan.stops or {}) do
 		line(out, "  ", i, ". ", stop.title, " | ", spotText(stop.spot), " | ", stop.key)
@@ -166,6 +180,14 @@ local function partySection(out)
 		line(out, "  member ", tostring(m.name), " session ", tostring(m.session), ", seq ", tostring(m.seq), ", level ",
 			tostring(m.snapshot and m.snapshot.level), ", ", done, " done, ", inLog, " in log, FDJ ", tostring(m.fdj),
 			", heard ", m.at and string.format("%.0fs ago", GetTime() - m.at) or "never", m.profile and (", demo " .. m.profile) or "")
+		local hid = {}
+		for name in pairs(m.snapshot and m.snapshot.hidden or {}) do
+			hid[#hid + 1] = name
+		end
+		if #hid > 0 then
+			table.sort(hid)
+			line(out, "    hid: ", table.concat(hid, ", "))
+		end
 	end
 	local status = P.ShareStatus()
 	if status then

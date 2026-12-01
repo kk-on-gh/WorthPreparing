@@ -87,8 +87,8 @@ local function announceInstance()
 		return
 	end
 	for _, dungeon in ipairs(matches) do
-		local result = ns.Readiness.Evaluate(dungeon)
-		if result.verdict == "missing" or result.verdict == "ready" or (result.verdict == "low" and result.need > 0) then
+		local result = not ns.IsDungeonHidden(dungeon.name) and ns.Readiness.Evaluate(dungeon)
+		if result and (result.verdict == "missing" or result.verdict == "ready" or (result.verdict == "low" and result.need > 0)) then
 			ns.PrintVerdict(dungeon)
 		end
 	end

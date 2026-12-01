@@ -229,6 +229,7 @@ function C.Forget(key)
 		demo[key] = nil
 	end
 	ns.GetSettings().rosterHidden[key] = nil
+	ns.ForgetDungeonHiding(key)
 	if ns.db.guides then
 		ns.db.guides[key] = nil
 	end

@@ -290,7 +290,12 @@ function ns.RefreshRoster()
 			line[i] = result
 			act = act or ACTIONABLE[result.verdict] == true
 		end
-		if act or settings.rosterAllDungeons then
+		-- every character on the Roster, not just this page
+		local hiddenByAll = #all > 0
+		for _, snapshot in ipairs(all) do
+			hiddenByAll = hiddenByAll and ns.IsDungeonHidden(dungeon.name, snapshot.key)
+		end
+		if (act or settings.rosterAllDungeons) and not hiddenByAll then
 			rowIndex = rowIndex + 1
 			local row = getRow(rowIndex)
 			row:ClearAllPoints()
@@ -364,7 +369,7 @@ function ns.BuildRosterPanel(parent)
 			ns.RefreshAll()
 		end, 190, 22)
 	dungeonFilter:SetPoint("TOPLEFT", 12, -6)
-	ns.AttachHookTooltip(dungeonFilter, "Which dungeons to list: only the ones at least one character can do something about, or every one.")
+	ns.AttachHookTooltip(dungeonFilter, "Which dungeons to list: only the ones at least one character can do something about, or every one.\n\nA dungeon stays out of both when every character on the Roster hid it on the Dungeons tab.")
 
 	charactersButton = ns.CreateButton(parent, "Characters", 150, 22, function(self) charactersMenu(self) end,
 		"Pick which characters the Roster shows. Hidden ones come back from here too.")

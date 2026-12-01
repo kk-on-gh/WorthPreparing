@@ -226,6 +226,99 @@ local function buildWindowBox(parent, y)
 	return y - height - 6
 end
 
+local HEART_TEXTURE = "Interface\\AddOns\\WorthPreparing\\Media\\Heart.png"
+local creditPopup
+
+local function showCreditPopup(credits)
+	if not creditPopup then
+		local popup = ns.CreatePopupFrame("WPrepCreditPopup", 340, 140, "Community Credit")
+		popup.body = Skin.Text(popup, "ARTWORK", "GameFontHighlightSmall")
+		popup.body:SetPoint("TOPLEFT", 20, -46)
+		popup.body:SetPoint("RIGHT", -20, 0)
+		popup.body:SetJustifyH("LEFT")
+		popup.body:SetWordWrap(true)
+		popup.footer = Skin.Text(popup, "ARTWORK", "GameFontDisableSmall")
+		popup.footer:SetPoint("TOPLEFT", popup.body, "BOTTOMLEFT", 0, -14)
+		popup.footer:SetText("Thanks for helping make Worth Preparing better!")
+		creditPopup = popup
+	end
+	local lines = {}
+	for _, credit in ipairs(credits) do
+		lines[#lines + 1] = ns.CreditTextTwoLine(credit)
+	end
+	creditPopup.body:SetText(table.concat(lines, "\n\n"))
+	creditPopup:SetHeight(46 + creditPopup.body:GetStringHeight() + 14 + creditPopup.footer:GetStringHeight() + 26)
+	creditPopup:Show()
+end
+
+-- one heart per section, top right: hover for the credit, click for the popup
+local function attachCreditHeart(box, page)
+	local credits = ns.GetCreditsForPage(page)
+	if #credits == 0 then
+		return
+	end
+	local heart = CreateFrame("Button", nil, box)
+	heart:SetSize(14, 14)
+	heart:SetPoint("TOPRIGHT", -10, -8)
+	heart:SetFrameLevel(box:GetFrameLevel() + 20)
+	heart:SetNormalTexture(HEART_TEXTURE)
+	heart:SetHighlightTexture(HEART_TEXTURE, "ADD")
+	ns.RegisterTourTarget("options.heart." .. page, heart)
+	ns.AttachHookTooltip(heart, function()
+		local lines = {}
+		for _, credit in ipairs(credits) do
+			lines[#lines + 1] = ns.CreditTextTwoLine(credit)
+		end
+		return table.concat(lines, "\n\n")
+	end)
+	heart:SetScript("OnClick", function() showCreditPopup(credits) end)
+end
+
+local function buildListBox(parent, y)
+	local height = 96
+	local box = createSectionBox(parent, y, height, "Dungeon list")
+	local settings = ns.GetSettings()
+	attachCreditHeart(box, "list")
+
+	buildCheckbox(box, 10, -30, "Hide finished dungeons", settings.hideFinished, function(checked)
+		settings.hideFinished = checked
+		ns.RefreshAll()
+	end, "Moves dungeons you've done every quest for to \"Hidden dungeons\" in the Dungeons tab's dropdown. "
+		.. "Showing one again from there keeps it in the list.\n\n\"Finished dungeons\" still lists them all.")
+	buildCheckbox(box, 200, -30, "Hide dungeons with no quests", settings.hideNoQuests, function(checked)
+		settings.hideNoQuests = checked
+		ns.RefreshAll()
+	end, "Moves dungeons with no quests for this character to \"Hidden dungeons\" in the Dungeons tab's dropdown. "
+		.. "Showing one again from there keeps it in the list.")
+
+	local hiddenText = ns.CreateLabel(box, "", "GameFontHighlightSmall")
+	hiddenText:SetPoint("TOPLEFT", 14, -68)
+	local unhide = ns.CreateButton(box, "Show them all again", 150, 22, function()
+		ns.UnhideAllDungeons()
+	end, "Puts every dungeon this character hid back in the lists, whatever the two options above say.")
+	unhide:SetPoint("LEFT", hiddenText, "RIGHT", 10, 0)
+	local function refresh()
+		local count = ns.HiddenDungeonCount()
+		hiddenText:SetText(count == 0 and "This character hasn't hidden any dungeons. Right-click one in the Dungeons tab's list to hide it."
+			or (count == 1 and "This character hid 1 dungeon." or ("This character hid " .. count .. " dungeons.")))
+		unhide:SetShown(count > 0)
+	end
+	ns.AttachHookTooltip(hiddenText, function()
+		local names = {}
+		for name in pairs(ns.HiddenDungeons()) do
+			names[#names + 1] = name
+		end
+		table.sort(names)
+		local where = "Each character hides its own. Hidden dungeons stay out of every list. \"Hidden dungeons\" in the Dungeons tab's dropdown shows them, and searching still finds them."
+		return #names > 0 and ("You hid: " .. table.concat(names, ", ") .. "\n\n" .. where) or where
+	end)
+	hiddenText:EnableMouse(true)
+	box:HookScript("OnShow", refresh)
+	unhide:HookScript("OnClick", refresh)
+	refresh()
+	return y - height - 6
+end
+
 local function waypointOptions()
 	local options = {}
 	for _, option in ipairs(ns.Waypoints.BACKENDS) do
@@ -326,6 +419,7 @@ end
 local function buildCorePage(child)
 	local y = -2
 	y = buildWindowBox(child, y)
+	y = buildListBox(child, y)
 	y = buildGuideBox(child, y)
 	y = buildCharactersBox(child, y)
 	y = buildDangerBox(child, y)

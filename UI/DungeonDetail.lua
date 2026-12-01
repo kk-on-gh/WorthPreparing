@@ -320,7 +320,7 @@ local function refreshHeader(dungeon, result)
 		status = "Showing " .. ns.ColorText(ns.Characters.Describe(viewing), { r, g, b })
 			.. ", as of " .. ns.RelativeTime(viewing.updated) .. ". Guide Me is for the character you're playing."
 	elseif guiding and ns.Guide.Paused() then
-		status = "Guide paused while you're inside. It carries on when you come out."
+		status = "Guide paused while you're in " .. ns.Guide.PausedIn() .. ". It carries on when you come out."
 	elseif guiding then
 		local route = ns.Guide.Plan()
 		local target = route and route.stops[1]

@@ -10,7 +10,7 @@ local Comms = WorthComms
 --   O  stopped sharing
 --   R  share request, whispered to one member; A their answer (see Share requests below)
 -- F and D end with fields 0.1 clients don't read: "R" (handles requests) and which logged quests
--- the game lets them share.
+-- the game lets them share. 0.4 adds the dungeons you hid: F's last field, and D's as "H<names>" only when they changed.
 -- Members are evaluated with the same rules as the Roster, against this client's quest data.
 local P = {}
 ns.Party = P
@@ -60,6 +60,24 @@ local function decodeIDs(text, withMark)
 	return set
 end
 
+-- the dungeons you hid, sorted page names: "Maraudon,The Stockade"
+local function hiddenNames()
+	local names = {}
+	for name in pairs(ns.HiddenDungeons()) do
+		names[#names + 1] = (name:gsub(",", ""))
+	end
+	table.sort(names)
+	return table.concat(names, ",")
+end
+
+local function decodeNames(text)
+	local set = {}
+	for name in tostring(text or ""):gmatch("[^,]+") do
+		set[name] = true
+	end
+	return set
+end
+
 local function field(value)
 	return (tostring(value or ""):gsub("[;\t]", ""))
 end
@@ -69,7 +87,7 @@ local function snapshotFrom(m, info)
 		key = "party:" .. (m.guid ~= "" and m.guid or m.session), guid = m.guid, name = m.name, surname = m.surname,
 		class = info.class, race = info.race, raceName = info.raceName, faction = info.faction,
 		level = tonumber(info.level) or 1, updated = time(), completed = info.completed, log = info.log,
-		shareable = info.shareable or {}, party = true,
+		shareable = info.shareable or {}, hidden = info.hidden or {}, party = true,
 	}
 end
 
@@ -96,7 +114,7 @@ local function fullPayload(live)
 		VERSION, live.guid or "", live.name, live.surname or "", live.class, live.race, live.raceName or "",
 		live.faction, live.level, J.Version() or "", sent.seq,
 		encodeIDs(live.completed), encodeIDs(live.log, function(id) return live.log[id] end),
-		"R", encodeIDs(shareableOf(live.log)),
+		"R", encodeIDs(shareableOf(live.log)), hiddenNames(),
 	}
 	for i, value in ipairs(fields) do
 		fields[i] = field(value)
@@ -113,7 +131,7 @@ local function remember(live, seq)
 	for id in pairs(live.completed) do
 		completed[id] = true
 	end
-	sent = { seq = seq, level = live.level, completed = completed, log = log }
+	sent = { seq = seq, level = live.level, completed = completed, log = log, hidden = hiddenNames() }
 end
 
 -- an empty read right after login (quest data not loaded yet) would tell the group you've done
@@ -161,7 +179,9 @@ local function sendChanges()
 		return
 	end
 	local added, removed, logSet, logGone = {}, {}, {}, {}
-	local any = live.level ~= sent.level
+	local hidden = hiddenNames()
+	local hiddenChanged = hidden ~= sent.hidden
+	local any = live.level ~= sent.level or hiddenChanged
 	for id in pairs(live.completed) do
 		if not sent.completed[id] then
 			added[id], any = true, true
@@ -190,12 +210,13 @@ local function sendChanges()
 	Comms.Send(MODULE, "D", table.concat({
 		VERSION, field(live.guid), seq, live.level, encodeIDs(added), encodeIDs(removed),
 		encodeIDs(logSet, function(id) return logSet[id] end), encodeIDs(logGone), encodeIDs(shareableOf(logSet)),
+		hiddenChanged and field("H" .. hidden) or "",
 	}, ";"))
 end
 
 local pending = false
 
--- quest events come in bursts: one message for the lot
+-- quest events come in bursts: one message for the lot. Hiding a dungeon goes the same way.
 function P.QuestsChanged()
 	if pending or not (sharing() and Comms.InGroup()) then
 		return
@@ -206,6 +227,8 @@ function P.QuestsChanged()
 		pcall(sendChanges)
 	end)
 end
+
+P.HiddenChanged = P.QuestsChanged
 
 -- Receiving
 
@@ -238,7 +261,7 @@ function handlers.F(payload, sender, session)
 	end
 	m.snapshot = snapshotFrom(m, {
 		class = f[5], race = f[6], raceName = f[7], faction = f[8], level = f[9],
-		completed = decodeIDs(f[12]), log = decodeIDs(f[13], true), shareable = decodeIDs(f[15]),
+		completed = decodeIDs(f[12]), log = decodeIDs(f[13], true), shareable = decodeIDs(f[15]), hidden = decodeNames(f[16]),
 	})
 	ns.Debug.Log("party", "full snapshot from " .. tostring(m.name) .. " (seq " .. tostring(m.seq) .. ", FDJ " .. tostring(m.fdj) .. ")")
 	changed()
@@ -278,6 +301,9 @@ function handlers.D(payload, sender, session)
 	end
 	for id in pairs(decodeIDs(f[9])) do
 		snap.shareable[id] = true
+	end
+	if f[10] and f[10]:sub(1, 1) == "H" then
+		snap.hidden = decodeNames(f[10]:sub(2))
 	end
 	snap.updated = time()
 	changed()

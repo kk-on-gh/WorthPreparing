@@ -523,7 +523,7 @@ function ns.RefreshGuideWindow()
 	end
 	if ns.Guide.Paused() then
 		frame.progress:SetText("Paused")
-		frame.next:SetText("You're inside. It carries on when you come out.")
+		frame.next:SetText("You're in " .. ns.Guide.PausedIn() .. ". It carries on when you come out.")
 		setColor(frame.next, C.inside)
 		frame.where:SetText("")
 		frame.travel:SetText("")

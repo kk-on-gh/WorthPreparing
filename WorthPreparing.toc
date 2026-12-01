@@ -2,7 +2,7 @@
 ## Title: Worth Preparing
 ## Notes: One clear answer before every dungeon: do you have all its quests? Reads ForeverDungeonJournal's quest data.
 ## Author: Malice
-## Version: 0.3.1
+## Version: 0.4-beta1
 ## Dependencies: ForeverDungeonJournal
 ## OptionalDeps: EllesmereUI, TomTom, ShortestPathForever
 ## SavedVariables: WorthPreparingDB
@@ -15,6 +15,7 @@ Libs/WorthComms/WorthComms.lua
 
 Core/Namespace.lua
 Core/Changelog.lua
+Core/Credits.lua
 Core/Database.lua
 Core/Debug.lua
 Core/Journal.lua

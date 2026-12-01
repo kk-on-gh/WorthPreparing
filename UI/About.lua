@@ -10,17 +10,24 @@ local used = 0
 local headerPool = {}
 local headersUsed = 0
 
+-- "0.4-beta2" sits between 0.3.x and 0.4
 local function isNewerVersion(a, b)
+	local baseA, betaA = tostring(a):match("^([^-]*)%-?beta(%d+)$")
+	local baseB, betaB = tostring(b):match("^([^-]*)%-?beta(%d+)$")
+	baseA, baseB = baseA or tostring(a), baseB or tostring(b)
 	local partsA, partsB = {}, {}
-	for n in tostring(a):gmatch("%d+") do partsA[#partsA + 1] = tonumber(n) end
-	for n in tostring(b):gmatch("%d+") do partsB[#partsB + 1] = tonumber(n) end
+	for n in baseA:gmatch("%d+") do partsA[#partsA + 1] = tonumber(n) end
+	for n in baseB:gmatch("%d+") do partsB[#partsB + 1] = tonumber(n) end
 	for i = 1, math.max(#partsA, #partsB) do
 		local x, y = partsA[i] or 0, partsB[i] or 0
 		if x ~= y then
 			return x > y
 		end
 	end
-	return false
+	if betaA == betaB then
+		return false
+	end
+	return betaB ~= nil and (betaA == nil or tonumber(betaA) > tonumber(betaB))
 end
 
 -- Worth Preparing's releases and each add-on's (UI/API.lua RegisterChangelog), one list: unreleased first,
@@ -185,7 +192,7 @@ local function layout()
 		local header = getHeader()
 		header:SetPoint("TOPLEFT", 0, y)
 		header:SetPoint("RIGHT", scrollChild, "RIGHT", -4, 0)
-		local tag = entry.shipped and "" or "  |cffff6060(unreleased)|r"
+		local tag = entry.shipped and "" or (entry.beta and ("  |cffffb84d(beta " .. entry.beta .. ")|r") or "  |cffff6060(unreleased)|r")
 		header.text:SetText((expanded[key] and "[-] " or "[+] ") .. block.label .. "v" .. entry.version
 			.. ((entry.date or "") ~= "" and (" - " .. entry.date) or "") .. tag)
 		header:SetScript("OnClick", function()

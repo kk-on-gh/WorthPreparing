@@ -56,6 +56,20 @@ local function classColor(class)
 	return { 1, 1, 1 }
 end
 
+-- everyone here hid it (you on the Dungeons tab, members in what they share); older versions hide nothing
+local function hiddenByAll(dungeon, crowd)
+	for _, person in ipairs(crowd) do
+		if person.you then
+			if not ns.IsDungeonHidden(dungeon.name) then
+				return false
+			end
+		elseif not (person.snapshot.hidden and person.snapshot.hidden[dungeon.name]) then
+			return false
+		end
+	end
+	return #crowd > 0
+end
+
 local function evaluate(dungeon, person)
 	return ns.Readiness.Evaluate(dungeon, person.snapshot)
 end
@@ -504,8 +518,9 @@ function ns.RefreshParty()
 			results[i] = evaluate(dungeon, person)
 			act = act or ACTIONABLE[results[i].verdict] == true
 		end
-		firstActionable = firstActionable or (act and dungeon.name)
-		if act or settings.partyAllDungeons or selected == dungeon.name then
+		local listed = not hiddenByAll(dungeon, crowd)
+		firstActionable = firstActionable or (act and listed and dungeon.name)
+		if (listed and (act or settings.partyAllDungeons)) or selected == dungeon.name then
 			shown = shown + 1
 			local row = getListRow(shown)
 			row:ClearAllPoints()
@@ -553,7 +568,7 @@ function ns.BuildPartyPanel(parent)
 	shareCheck:SetPoint("TOPLEFT", 18, -5)
 	local shareLabel = ns.CreateLabel(parent, "Share my dungeon quests with my group", "GameFontHighlightSmall")
 	shareLabel:SetPoint("LEFT", shareCheck, "RIGHT", 4, 0)
-	ns.AttachHookTooltip(shareCheck, "Sends your dungeon quest progress (level, quests done, your quest log) to your party or raid, "
+	ns.AttachHookTooltip(shareCheck, "Sends your dungeon quest progress (level, quests done, your quest log, the dungeons you hid) to your party or raid, "
 		.. "and only to them, so their Worth Preparing can show it. Off unless you turn it on.\n\n"
 		.. "You see anyone who shares either way.")
 	ns.RegisterTourTarget("party.share", { shareCheck, shareLabel })
@@ -565,6 +580,8 @@ function ns.BuildPartyPanel(parent)
 			ns.RefreshAll()
 		end, 190, 22)
 	dungeonFilter:SetPoint("LEFT", shareLabel, "RIGHT", 16, 0)
+	ns.AttachHookTooltip(dungeonFilter, "Which dungeons to list: only the ones someone here can do something about, or every one.\n\n"
+		.. "A dungeon stays out of both when everyone here hid it on their Dungeons tab.")
 
 	raidFilter = ns.CreateDropdown(parent, RAID_FILTERS,
 		function(value) return (settings.partyWholeRaid and "raid" or "group") == value end,

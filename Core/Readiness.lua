@@ -529,7 +529,7 @@ end
 function R.AtYourLevel()
 	local level, list = ns.PlayerLevel(), {}
 	for _, dungeon in ipairs(J.Dungeons()) do
-		if R.NearLevel(dungeon, level) then
+		if R.NearLevel(dungeon, level) and not ns.IsDungeonHidden(dungeon.name) then
 			local result = R.Evaluate(dungeon)
 			if R.Worth(result) then
 				list[#list + 1] = { dungeon = dungeon, result = result }
@@ -547,7 +547,7 @@ function R.SuggestedDungeon()
 	local level = ns.PlayerLevel()
 	local best
 	for _, dungeon in ipairs(J.Dungeons()) do
-		if R.NearLevel(dungeon, level) then
+		if R.NearLevel(dungeon, level) and not ns.IsDungeonHidden(dungeon.name) then
 			local result = R.Evaluate(dungeon)
 			if R.Worth(result) then
 				return dungeon

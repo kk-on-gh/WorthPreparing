@@ -10,6 +10,7 @@ local FILTERS = {
 	{ value = "class", text = "Has class quests" },
 	{ value = "done", text = "Finished dungeons" },
 	{ value = "all", text = "All dungeons" },
+	{ value = "hidden", text = "Hidden dungeons" },
 }
 
 local pane, scroll, child, characterDropdown
@@ -48,6 +49,8 @@ local function levelColor(dungeon)
 	end
 	return 0.8, 0.8, 0.8
 end
+
+local rowMenu
 
 local function createRow(index)
 	local row = CreateFrame("Button", nil, child)
@@ -98,7 +101,14 @@ local function createRow(index)
 	line:SetHeight(1)
 	Skin.Line(line, 0.12)
 
-	row:SetScript("OnClick", function(self) ns.SelectDungeon(self.dungeonName) end)
+	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	row:SetScript("OnClick", function(self, button)
+		if button == "RightButton" then
+			rowMenu(self)
+		else
+			ns.SelectDungeon(self.dungeonName)
+		end
+	end)
 	rows[index] = row
 	return row
 end
@@ -116,9 +126,16 @@ local function openClassQuest(result)
 end
 
 local function visible(dungeon, result, filter, level)
-	-- typing searches every dungeon, whatever the filter
+	-- typing searches every dungeon, whatever the filter, hidden ones too
 	if searchText ~= "" then
 		return ns.Journal.MatchesQuery(dungeon, searchText)
+	end
+	-- "Finished dungeons" still lists the ones "Hide finished dungeons" takes out
+	local key = ns.viewingKey
+	local hidden = ns.IsDungeonListHidden(dungeon, result, key)
+		and not (filter == "done" and not ns.IsDungeonHidden(dungeon.name, key))
+	if filter == "hidden" or hidden then
+		return filter == "hidden" and hidden
 	end
 	if filter == "all" then
 		return true
@@ -145,6 +162,7 @@ local NONE_TEXT = {
 	class = "No class quests left to do.",
 	done = "No finished dungeons yet.",
 	all = "No dungeons.",
+	hidden = "No hidden dungeons. Right-click a dungeon in the list to hide it.",
 }
 
 local function noneText(filter)
@@ -163,7 +181,8 @@ local function fill(row, dungeon, result, selected)
 	local classColor = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[tostring(class):upper()]
 	row.meta:SetText(ns.ColorText("Level " .. (dungeon.levelText or (dungeon.min .. "-" .. dungeon.max)), { r, g, b })
 		.. (class and ns.ColorText("   class quest", classColor and { classColor.r, classColor.g, classColor.b } or { 1, 1, 1 }) or "")
-		.. (guiding and ns.ColorText("   guiding", ns.COLORS.inside) or ""))
+		.. (guiding and ns.ColorText("   guiding", ns.COLORS.inside) or "")
+		.. (ns.IsDungeonListHidden(dungeon, result, ns.viewingKey) and ns.ColorText("   hidden", ns.COLORS.locked) or ""))
 	local short, _, color = ns.Readiness.Describe(result)
 	row.verdict:SetText(short)
 	row.verdict:SetTextColor(color[1], color[2], color[3])
@@ -190,6 +209,36 @@ local function firstMatch()
 			return dungeon
 		end
 	end
+end
+
+rowMenu = function(row)
+	local name = row.dungeonName
+	if not name then
+		return
+	end
+	local dungeon = ns.Journal.Find(name)
+	if not dungeon then
+		return
+	end
+	local key = ns.viewingKey
+	local result = ns.Readiness.Evaluate(dungeon, ns.ViewingCharacter())
+	Skin.ContextMenu(row, function(_, root)
+		root:CreateTitle(name)
+		if ns.IsDungeonListHidden(dungeon, result, key) then
+			root:CreateButton("Show it in the list again", function() ns.SetDungeonHidden(name, false, key) end)
+		else
+			root:CreateButton("Hide this dungeon", function()
+				local wasOpen = ns.selectedDungeon == name
+				ns.SetDungeonHidden(name, true, key)
+				-- the open one goes too: open the first one left, or none
+				if wasOpen and searchText == "" and ns.GetSettings().listFilter ~= "hidden" then
+					local first = firstMatch()
+					ns.selectedDungeon, ns.openedElsewhere = first and first.name or false, false
+					ns.RefreshAll()
+				end
+			end)
+		end
+	end)
 end
 
 function ns.RefreshDungeonList()
@@ -255,7 +304,8 @@ function ns.RefreshDungeonList()
 	end
 	pane.empty:SetShown(shown == 0)
 	if shown == 0 and ns.Journal.Available() then
-		pane.empty:SetText(noneText(settings.listFilter) .. (searchText == "" and settings.listFilter ~= "all" and "\n\nTry \"All dungeons\"." or ""))
+		local try = searchText == "" and settings.listFilter ~= "all" and settings.listFilter ~= "hidden"
+		pane.empty:SetText(noneText(settings.listFilter) .. (try and "\n\nTry \"All dungeons\"." or ""))
 	end
 	child:SetHeight(math.max(1, y))
 end
@@ -280,7 +330,7 @@ function ns.BuildDungeonList(parent)
 		ns.RefreshAll()
 	end, 140, 22)
 	filter:SetPoint("TOPLEFT", 0, -2)
-	ns.AttachHookTooltip(filter, "Which dungeons to list.\n\nA dungeon you open from elsewhere (the Roster, Guide Me) that doesn't fit shows at the bottom, under \"Open, not in this filter\", until you change the filter.")
+	ns.AttachHookTooltip(filter, "Which dungeons to list.\n\nRight-click a dungeon to hide it for this character. Hidden ones only show under \"Hidden dungeons\" and in searches.\n\nA dungeon you open from elsewhere (the Roster, Guide Me) that doesn't fit shows at the bottom, under \"Open, not in this filter\", until you change the filter.")
 
 	characterDropdown = ns.CreateDropdown(parent, function()
 		local options = {}
@@ -347,7 +397,10 @@ function ns.BuildDungeonList(parent)
 	pinnedLabel:Hide()
 
 	parent.empty = ns.CreateLabel(box, "Nothing to show. Try \"All dungeons\".", "GameFontDisableSmall")
-	parent.empty:SetPoint("TOP", 0, -20)
+	parent.empty:SetPoint("TOPLEFT", 12, -20)
+	parent.empty:SetPoint("RIGHT", -12, 0)
+	parent.empty:SetJustifyH("CENTER")
+	parent.empty:SetWordWrap(true)
 	parent.empty:Hide()
 
 	if not ns.Journal.Available() then

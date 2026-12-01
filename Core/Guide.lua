@@ -7,7 +7,7 @@ local G = {}
 ns.Guide = G
 
 local active -- dungeon name, also saved per character so it survives a reload or logout
-local paused -- inside the guided dungeon
+local pausedIn -- the dungeon you're in while the guide waits, nil outside
 local plan -- { stops = ordered, finish = stop?, keys = set, total, refined, token }
 local token = 0
 
@@ -335,25 +335,32 @@ function G.Update()
 		G.Stop()
 		return
 	end
-	for _, here in ipairs((J.DungeonsForInstance())) do
-		if here.name == active then
-			if not paused then
-				if plan and plan.finish then
-					done = done + 1
-					saveDone()
-				end
-				paused = true
-				plan = nil
-				ns.Route.CancelFetch()
-				ns.Waypoints.Clear()
-				ns.Print("Guide paused while you're in " .. active .. ". It carries on when you come out.")
-				ns.Debug.Log("guide", "paused inside " .. active)
-				ns.RefreshAll()
+	local matches, instance = J.DungeonsForInstance()
+	if instance then
+		local guided = false
+		for _, here in ipairs(matches) do
+			if here.name == active then
+				guided = true
 			end
-			return
 		end
+		local place = guided and active or instance
+		if pausedIn ~= place then
+			-- only the guided dungeon finishes the run
+			if guided and plan and plan.finish then
+				done = done + 1
+				saveDone()
+			end
+			pausedIn = place
+			plan = nil
+			ns.Route.CancelFetch()
+			ns.Waypoints.Clear()
+			ns.Print("Guide paused while you're in " .. place .. ". It carries on when you come out.")
+			ns.Debug.Log("guide", "paused inside " .. place)
+			ns.RefreshAll()
+		end
+		return
 	end
-	paused = false
+	pausedIn = nil
 
 	local stops, finish, result = buildStops(dungeon)
 	-- stops that dropped out since the last plan are done (skipped ones aren't: they're still there)
@@ -463,21 +470,26 @@ end
 function G.Start(dungeon, resumeDone, resumeSkipped)
 	done, skipped, skippedStops = resumeDone or 0, resumeSkipped or {}, 0
 	remember(dungeon.name)
-	active, paused, plan = dungeon.name, false, nil
+	active, pausedIn, plan = dungeon.name, nil, nil
 	G.Update()
 	ns.RefreshAll()
 end
 
 function G.Stop()
 	remember(nil)
-	active, paused, plan, done, skipped, skippedStops = nil, false, nil, 0, {}, 0
+	active, pausedIn, plan, done, skipped, skippedStops = nil, nil, nil, 0, {}, 0
 	ns.Route.CancelFetch()
 	ns.Waypoints.Clear()
 	ns.RefreshAll()
 end
 
 function G.Paused()
-	return active ~= nil and paused
+	return active ~= nil and pausedIn ~= nil
+end
+
+-- the dungeon you're in while paused (any dungeon, not only the guided one)
+function G.PausedIn()
+	return active and pausedIn
 end
 
 function G.Active()
@@ -519,7 +531,7 @@ end
 
 -- the next stop can be skipped: anything but the door, while not paused
 function G.CanSkip()
-	local first = not paused and plan and routeList()[1] or nil
+	local first = not pausedIn and plan and routeList()[1] or nil
 	return first ~= nil and first.arrive ~= true
 end
 

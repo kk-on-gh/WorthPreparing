@@ -18,6 +18,8 @@ ns.Defaults = {
 		font = "",
 		minimapIcon = { hide = false, angle = 210 },
 		listFilter = "level",
+		hideFinished = false,
+		hideNoQuests = false,
 		showDone = true,
 		announceOnEnter = true,
 		guideWindow = true,

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4] - 2026-12-01 (beta 1)
+
+### Added
+- Hide dungeons you don't care about, suggested by Reddit user /u/ffball: right-click one in the Dungeons list and pick "Hide this dungeon". Each character hides its own. Hidden dungeons stay out of the lists and /wprep check. "Hidden dungeons" in the list's dropdown shows them, and Options, Dungeon list brings them all back. A dungeon only leaves the Roster when every character there hid it, and only leaves the Party tab when everyone in the group who shares hid it.
+- "Hide finished dungeons" and "Hide dungeons with no quests" options for the Dungeons list (Options, Dungeon list). They move those dungeons to "Hidden dungeons", and one you show again from there stays in the list.
+- A heart icon in Options where something came from a community suggestion: hover or click it to see who suggested what.
+
+### Fixed
+- Guide Me pauses in any dungeon you go into, not just the one it's guiding you to, so Worth Preparing: Loot keeps the window there instead of it showing directions elsewhere.
+
 ## [0.3.1] - 2026-11-30
 
 ### Added
