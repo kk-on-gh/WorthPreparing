@@ -3,7 +3,7 @@ local ns = WorthPreparing
 -- mirrors CHANGELOG.md, newest first. the game can't read that file
 ns.CHANGELOG = {
 	{
-		version = "0.4", date = "2026-12-01", shipped = false, beta = 1,
+		version = "0.4", date = "2026-12-01", shipped = true,
 		sections = {
 			{ heading = "Added", items = {
 				"Hide dungeons you don't care about, suggested by Reddit user /u/ffball: right-click one in the Dungeons list and pick \"Hide this dungeon\". Each character hides its own. Hidden dungeons stay out of the lists and /wprep check. \"Hidden dungeons\" in the list's dropdown shows them, and Options, Dungeon list brings them all back. A dungeon only leaves the Roster when every character there hid it, and only leaves the Party tab when everyone in the group who shares hid it.",

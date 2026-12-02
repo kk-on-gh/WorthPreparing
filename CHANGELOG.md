@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.4] - 2026-12-01 (beta 1)
+## [0.4] - 2026-12-01
 
 ### Added
 - Hide dungeons you don't care about, suggested by Reddit user /u/ffball: right-click one in the Dungeons list and pick "Hide this dungeon". Each character hides its own. Hidden dungeons stay out of the lists and /wprep check. "Hidden dungeons" in the list's dropdown shows them, and Options, Dungeon list brings them all back. A dungeon only leaves the Roster when every character there hid it, and only leaves the Party tab when everyone in the group who shares hid it.
