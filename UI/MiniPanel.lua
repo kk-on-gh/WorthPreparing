@@ -481,15 +481,20 @@ function MP.BuildOptionsBox(parent, y, onResize)
 		part.hiddenText = ns.CreateLabel(overlay, nameOf(piece) .. " (hidden)", "GameFontDisableSmall")
 		part.hiddenText:SetPoint("LEFT", 6, 0)
 		local from = addonTitle(piece)
-		ns.AttachTooltip(overlay, nameOf(piece) .. (from and (", from " .. from) or "")
-			.. ".\n\nClick it to change its settings. Drag it up or down to move it.")
-		overlay:HookScript("OnEnter", function()
+		local tip = nameOf(piece) .. (from and (", from " .. from) or "")
+			.. ".\n\nClick it to change its settings. Drag it up or down to move it."
+		-- no tooltip mid-drag: it would cover the panel
+		overlay:SetScript("OnEnter", function(self)
 			part.wash:Show()
+			if not dragging then
+				ns.ShowSmallTooltip(self, tip)
+			end
 		end)
-		overlay:HookScript("OnLeave", function()
+		overlay:SetScript("OnLeave", function()
 			if dragging ~= piece then
 				part.wash:Hide()
 			end
+			ns.HideSmallTooltip()
 		end)
 		overlay:SetScript("OnMouseDown", function(_, button)
 			if button ~= "LeftButton" then
@@ -507,6 +512,7 @@ function MP.BuildOptionsBox(parent, y, onResize)
 						return
 					end
 					dragging = piece
+					ns.HideSmallTooltip()
 					part.holder:SetFrameLevel(base + 30)
 					overlay:SetFrameLevel(base + 45)
 				end

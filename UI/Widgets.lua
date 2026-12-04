@@ -138,6 +138,9 @@ local function hideSmallTooltip()
 	end
 end
 
+ns.ShowSmallTooltip = showSmallTooltip
+ns.HideSmallTooltip = hideSmallTooltip
+
 -- redraws an open tooltip, for text that changed while hovered
 function ns.RefreshTooltipFor(owner)
 	if smallTooltip and smallTooltip:IsShown() and smallTooltip.owner == owner then
