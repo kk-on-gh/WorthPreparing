@@ -2,7 +2,16 @@
 
 ## [0.4.1]
 
+### Added
+- Add-ons like Worth Preparing: Loot now share the Mini Panel inside dungeons, stacked, instead of taking turns.
+- A Mini Panel section in Options (only with an add-on that uses it): a preview of the panel where you drag pieces into the order you like and untick any you don't want.
+
+### Changed
+- Guide Me's small window is now called the Mini Panel.
+- The Mini Panel keeps one size inside dungeons, whatever add-ons show in it.
+
 ### Fixed
+- If Guide Me took the Mini Panel back during a fight, an add-on's panel could stay on top of its next stop afterwards.
 - A few quest chains carry on after the dungeon's quest is handed in, and Worth Preparing stopped a step short: Shaw Needs To Know (Alcaz Prison), To Ironforge or To the Undercity for Yagyin's Digest (Uldaman), and Passing the Blame, then Agamaggan's Blood (Maraudon). They now show under After the run, and Guide Me takes you to them.
 
 ## [0.4] - 2026-12-01

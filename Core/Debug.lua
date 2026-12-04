@@ -143,6 +143,11 @@ end
 
 local function guideSection(out)
 	section(out, "Guide")
+	if ns.MiniPanelState and #(ns.guidePanels or {}) > 0 then
+		local pieces, state = ns.MiniPanelState()
+		line(out, "Mini Panel pieces: ", pieces)
+		line(out, "Mini Panel: ", state, ns.GuideWindowState and (", " .. ns.GuideWindowState()) or "")
+	end
 	local active = ns.Guide.Active()
 	if not active then
 		line(out, "off", ns.Guide.Saved() and (" (saved for this character: " .. ns.Guide.Saved() .. ", resumes after login)") or "")

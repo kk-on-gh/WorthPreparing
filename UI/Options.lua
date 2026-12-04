@@ -13,7 +13,7 @@ StaticPopupDialogs["WPREP_SKIN_RELOAD"] = {
 }
 
 StaticPopupDialogs["WPREP_CONFIRM_RESET_UI"] = {
-	text = "Reset Worth Preparing's windows (position, size, scale, opacity) and minimap button? Your UI will reload.",
+	text = "Reset Worth Preparing's windows and the Mini Panel (position, size, scale, opacity) and minimap button? Your UI will reload.",
 	button1 = "Reset UI",
 	button2 = "Cancel",
 	OnAccept = function()
@@ -353,20 +353,20 @@ local function buildGuideBox(parent, y)
 		settings.announceOnEnter = checked
 	end, "A note in your own chat window when you walk into a dungeon you still have quests to get for. "
 		.. "It's never sent to your group or anyone else.")
-	buildCheckbox(box, 10, -84, "Show a small next-stop window while Guide Me runs", settings.guideWindow, function(checked)
+	buildCheckbox(box, 10, -84, "Show the Mini Panel while Guide Me runs", settings.guideWindow, function(checked)
 		settings.guideWindow = checked
 		ns.RefreshAll()
-	end, "A small window with the next stop, where it is and how far, that stays up while you're being guided. "
+	end, "The Mini Panel is a small window with the next stop, where it is and how far, that stays up while you're being guided. "
 		.. "Drag it anywhere. Closing it hides it for that trip; /wprep guide brings it back.")
 
 	-- add-ons that borrow the window follow these too
 	buildSlider(box, {
-		x = 10, y = -112, label = "Guide Me window opacity", min = 0.3, max = 1.0, step = 0.05, width = 150,
+		x = 10, y = -112, label = "Mini Panel opacity", min = 0.3, max = 1.0, step = 0.05, width = 150,
 		getValue = function() return settings.guideAlpha end,
 		setValue = function(value) ns.SetGuideWindowAlpha(value) end,
 	})
 	buildSlider(box, {
-		x = 200, y = -112, label = "Guide Me window scale", min = 0.6, max = 2.0, step = 0.05, width = 150, commitOnRelease = true,
+		x = 200, y = -112, label = "Mini Panel scale", min = 0.6, max = 2.0, step = 0.05, width = 150, commitOnRelease = true,
 		getValue = function() return settings.guideScale end,
 		setValue = function(value) ns.SetGuideWindowScale(value) end,
 	})
@@ -397,7 +397,7 @@ local function buildDangerBox(parent, y)
 	local box = createSectionBox(parent, y, height, "Danger Zone")
 	box.titleText:SetTextColor(1, 0.4, 0.4)
 	local resetUI = ns.CreateButton(box, "Reset UI", 100, 22, function() StaticPopup_Show("WPREP_CONFIRM_RESET_UI") end,
-		"Position, size, scale and opacity of the main and Guide Me windows, and the minimap button. Reloads your UI.")
+		"Position, size, scale and opacity of the main window and the Mini Panel, and the minimap button. Reloads your UI.")
 	resetUI:SetPoint("TOPLEFT", 10, -30)
 	return y - height - 6
 end
@@ -421,6 +421,8 @@ local function buildCorePage(child)
 	y = buildWindowBox(child, y)
 	y = buildListBox(child, y)
 	y = buildGuideBox(child, y)
+	-- only with an add-on that has pieces for it
+	y = ns.MiniPanel.BuildOptionsBox(child, y)
 	y = buildCharactersBox(child, y)
 	y = buildDangerBox(child, y)
 

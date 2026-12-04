@@ -33,7 +33,7 @@ ns.TOURS = {
 		{
 			tab = "dungeons", target = "dungeons.guide", side = "below",
 			title = "Guide Me",
-			text = "Plans the whole trip: every quest you still need, each chain's later steps in order, then the dungeon's entrance. It pauses while you're inside, and after the run it takes you to the turn-ins and any chain steps that carry on outside.\n\nWith Shortest Path Forever or TomTom, it plots every stop and guides you along. A small window shows the next stop, and Skip leaves out one you don't want.",
+			text = "Plans the whole trip: every quest you still need, each chain's later steps in order, then the dungeon's entrance. It pauses while you're inside, and after the run it takes you to the turn-ins and any chain steps that carry on outside.\n\nWith Shortest Path Forever or TomTom, it plots every stop and guides you along. The Mini Panel, a small window, shows the next stop, and Skip leaves out one you don't want.",
 		},
 		{
 			tab = "dungeons", target = "dungeons.character", side = "right",

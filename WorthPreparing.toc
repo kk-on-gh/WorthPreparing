@@ -38,6 +38,7 @@ UI/DungeonDetail.lua
 UI/Roster.lua
 UI/Party.lua
 UI/ShareRequest.lua
+UI/MiniPanel.lua
 UI/GuideWindow.lua
 UI/IconPreview.lua
 UI/Options.lua

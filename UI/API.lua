@@ -60,10 +60,22 @@ function API.RegisterOptions(spec)
 	return true
 end
 
--- spec: id, label (for "showing <label> instead"), addon, wants() whether it has something to show right now,
--- build(holder) once, refresh(holder) on every refresh while it's showing, title() for the window's title.
--- Guide Me's small window lends itself to the first that wants it, whenever Guide Me has nothing to show there:
--- paused inside a dungeon, or not running. Register while loading, like tabs.
+-- A piece of the Mini Panel (Guide Me's small window). Whenever Guide Me has nothing to show there (paused
+-- inside a dungeon, or not running), every piece that wants it stacks in it, in the player's order, at one
+-- shared size. Full docs: API.md. spec:
+--   id, label (lowercase: "showing <label> instead"), addon (folder name)
+--   wants() whether it has something to show now. Tie it to where you are, not to mid-fight events: the
+--     layout only changes out of combat, so a piece that turns up in a fight waits for it to end
+--   build(holder) once; refresh(holder) on every refresh while it shows; title() the window's title (the
+--     first piece that gives one wins)
+--   kind "strip": a fixed `height` (12-120). "section": shares what's left, never under `minHeight` (24-300,
+--     default 60); the window grows to fit. Any other kind is a section (API.guideKinds lists what's built)
+--   order: where it goes by default, low first (default 500; ties by addon, then id). The player can move or hide it
+--   preview(holder) once: a sample for the arranger in Options. No secure frames in it
+-- Without kind: the 0.3 contract, one section that sorts out its own gap under the title.
+-- Register while loading, like tabs.
+API.guideKinds = { strip = true, section = true }
+
 ns.guidePanels = {}
 function API.RegisterGuidePanel(spec)
 	if type(spec) ~= "table" or type(spec.id) ~= "string" or type(spec.label) ~= "string"
@@ -75,19 +87,38 @@ function API.RegisterGuidePanel(spec)
 			error("WorthPreparing.API.RegisterGuidePanel: \"" .. spec.id .. "\" is already registered", 2)
 		end
 	end
+	local strip = spec.kind == "strip"
+	local function clamp(v, lo, hi, default)
+		return math.max(lo, math.min(hi, tonumber(v) or default))
+	end
 	ns.guidePanels[#ns.guidePanels + 1] = {
 		id = spec.id, label = spec.label, addon = spec.addon, wants = spec.wants,
 		build = spec.build, refresh = spec.refresh, title = spec.title,
+		kind = strip and "strip" or "section",
+		legacy = spec.kind == nil,
+		order = tonumber(spec.order) or 500,
+		height = strip and clamp(spec.height, 12, 120, 20) or nil,
+		minHeight = (not strip) and clamp(spec.minHeight, 24, 300, 60) or nil,
+		preview = type(spec.preview) == "function" and spec.preview or nil,
 	}
 	return true
 end
 
--- redraw Guide Me's small window soon (coalesced), for a panel whose content changed
+-- the player's switch for a piece (Options, Mini Panel), so an add-on's own checkbox can be the same one
+function API.GuidePanelShown(id)
+	return not ns.MiniPanel.Hidden(id)
+end
+
+function API.SetGuidePanelShown(id, shown)
+	ns.MiniPanel.SetHidden(id, not shown)
+end
+
+-- redraw the Mini Panel soon (coalesced), for a piece whose content changed
 function API.RefreshGuideWindow()
 	ns.RefreshAll()
 end
 
--- bring the small window back after it was closed (a panel that wants it, or Guide Me)
+-- bring the Mini Panel back after it was closed (pieces that want it, or Guide Me)
 function API.ShowGuideWindow()
 	ns.ShowGuideWindow()
 end
