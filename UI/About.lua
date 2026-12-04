@@ -343,7 +343,7 @@ local function copyBox(parent, value, height)
 	return box
 end
 
--- one line each: name, what it does, and whether you have it (or where to get it)
+-- one line each: name, then whether you have it (or where to get it); hover for what it does
 local function buildCompanions(parent, anchor, size)
 	local list = companionList()
 	if #list == 0 then
@@ -356,31 +356,29 @@ local function buildCompanions(parent, anchor, size)
 		local row = CreateFrame("Frame", nil, parent)
 		row:SetHeight(16)
 		row:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, i == 1 and -6 or -3)
-		row:SetPoint("RIGHT", parent, "RIGHT", 0, 0)
 		local name = Skin.Text(row, "ARTWORK", "GameFontNormalSmall")
 		name:SetPoint("LEFT", 0, 0)
 		name:SetText(c.name)
 		local installed, status = companionStatus(c.addon)
-		local right
+		local text = Skin.Text(row, "ARTWORK", installed and "GameFontHighlightSmall" or "GameFontDisableSmall")
+		text:SetPoint("LEFT", name, "RIGHT", 10, 0)
+		local width = math.ceil(name:GetStringWidth()) + 10
 		if not installed and c.url then
-			right = copyBox(row, c.url, 16)
-			right:SetPoint("RIGHT", 0, 0)
-			local text = Skin.Text(row, "ARTWORK", "GameFontDisableSmall")
-			text:SetPoint("RIGHT", right, "LEFT", -6, 0)
 			text:SetText(status .. ", get it at")
-			right = text
+			local link = copyBox(row, c.url, 16)
+			link:SetPoint("LEFT", text, "RIGHT", 6, 0)
+			width = width + math.ceil(text:GetStringWidth()) + 6 + link:GetWidth()
 		else
-			right = Skin.Text(row, "ARTWORK", installed and "GameFontHighlightSmall" or "GameFontDisableSmall")
-			right:SetPoint("RIGHT", 0, 0)
-			right:SetText(status)
+			text:SetText(status)
+			width = width + math.ceil(text:GetStringWidth())
 		end
-		local desc = Skin.Text(row, "ARTWORK", "GameFontHighlightSmall")
-		desc:SetPoint("LEFT", name, "RIGHT", 10, 0)
-		desc:SetPoint("RIGHT", right, "LEFT", -14, 0)
-		desc:SetJustifyH("LEFT")
-		desc:SetWordWrap(false)
-		desc:SetAlpha(0.75)
-		desc:SetText(c.text or "")
+		-- the hover covers the line's text, not the empty space after it
+		row:SetWidth(width)
+		if row.SetMouseMotionEnabled then
+			row:SetMouseMotionEnabled(true)
+		else
+			row:EnableMouse(true)
+		end
 		if c.text and c.text ~= "" then
 			ns.AttachTooltip(row, c.name .. "\n\n" .. c.text)
 		end
