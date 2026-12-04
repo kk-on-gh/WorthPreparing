@@ -155,6 +155,9 @@ function J.QuestName(id)
 							names[step.id] = names[step.id] or step.name or J.StepDetails(step.id).name
 						end
 					end
+					for followID, name in pairs(J.FollowIDs(quest)) do
+						names[followID] = names[followID] or name
+					end
 				end
 			end
 		end
@@ -358,6 +361,9 @@ function J.AllQuestIDs()
 				end
 				for _, other in ipairs(type(quest.lostIf) == "table" and quest.lostIf or {}) do
 					add(other)
+				end
+				for id in pairs(J.FollowIDs(quest)) do
+					add(id)
 				end
 			end
 		end
@@ -599,6 +605,60 @@ end
 function J.ObjectiveSpot(details)
 	return spot(details.objectiveMap, "objective")
 end
+
+local function side()
+	if ctx and ctx.faction then
+		return ctx.faction
+	end
+	local ok, mine = pcall(UnitFactionGroup, "player")
+	return ok and mine or nil
+end
+
+-- quests FDJ only names as what follows handing this one in (routeFollow), for this character's side:
+-- { { id, name, details } } in order
+function J.FollowUps(quest)
+	local sides = type(quest) == "table" and type(quest.routeFollow) == "table" and quest.routeFollow
+	local follow = sides and sides[side() or ""]
+	local list, from = {}, quest
+	while type(follow) == "table" and tonumber(follow.id) and #list < 5 do
+		local id = tonumber(follow.id)
+		local shelved = table_("SHELVED_QUESTS")[id]
+		local base = table_("QUEST_PREREQ_DETAILS")[id] or (type(shelved) == "table" and shelved.quest) or {}
+		local d = {}
+		for k, v in pairs(base) do
+			d[k] = v
+		end
+		d.id, d.name = id, d.name or follow.name
+		-- offered by whoever took the one before
+		d.pickup = d.pickup or from.turnin
+		if not (d.startMap or d.map) then
+			d.startMap = J.TurnInSpot(from, from.id)
+		end
+		if type(follow.turnin) == "table" then
+			d.turninMap = d.turninMap or follow.turnin
+			if not d.turnin and type(follow.turnin.label) == "string" then
+				d.turnin = (follow.turnin.label:gsub("%s*" .. EM_DASH .. "%s*", ", "))
+			end
+		end
+		list[#list + 1] = { id = id, name = d.name or ("Quest " .. id), details = d }
+		from, follow = d, follow.next
+	end
+	return list
+end
+
+-- every follow-up of a quest, both sides: { id = name }
+local function followIDs(quest)
+	local ids = {}
+	for _, follow in pairs(type(quest.routeFollow) == "table" and quest.routeFollow or {}) do
+		local n = 0
+		while type(follow) == "table" and tonumber(follow.id) and n < 5 do
+			ids[tonumber(follow.id)] = follow.name
+			follow, n = follow.next, n + 1
+		end
+	end
+	return ids
+end
+J.FollowIDs = followIDs
 
 -- the logged-in character's objectives for a quest in the log: { { text, finished, have, need } }
 local function objectives(questID)

@@ -135,7 +135,7 @@ local function buildStops(dungeon)
 					add({ key = "a" .. tostring(row.afterID) .. ":" .. (row.target and (row.target.kind or "spot") or (handIn and "hand" or "poi")),
 						spot = spot, title = handIn and handInTitle(row, rowTitle(row)) or rowTitle(row), row = row, questID = row.afterID,
 						kind = handIn and "turnin" or (row.afterKind == "objective" or not row.afterKind)
-							and objectiveKind(row.afterID, row.afterID == row.quest.id and row.quest or J.StepDetails(row.afterID))
+							and objectiveKind(row.afterID, row.afterDetails or J.StepDetails(row.afterID))
 							or row.afterKind })
 				end
 			end

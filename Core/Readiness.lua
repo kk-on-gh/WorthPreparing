@@ -90,30 +90,9 @@ local function turnInRow(row, id, details, dungeonName, name)
 	return true
 end
 
--- the dungeon part is behind you and the chain goes on outside: the next step, and where
-local function afterRow(row, quest, chain, insideAt)
+-- an after-the-run row for one quest: pick it up, work on it or hand it in, and where
+local function pointAfter(row, quest, id, details, name)
 	row.state = "after"
-	-- from the inside step itself: it may still need handing in
-	local last, i, nextStep = J.ChainPrereqEnd(quest, chain), insideAt, nil
-	while i <= last do
-		local stop = math.min(J.ChoiceEnd(chain, i), last)
-		local done = false
-		for k = i, stop do
-			local s = chain[k]
-			if type(s) == "table" and s.id and J.TurnedIn(s.id) then
-				done = true
-			end
-		end
-		if not done then
-			nextStep = chain[i]
-			break
-		end
-		i = stop + 1
-	end
-	local id, details, name = quest.id, quest, quest.name
-	if type(nextStep) == "table" and nextStep.id then
-		id, details, name = nextStep.id, J.StepDetails(nextStep.id), stepName(nextStep)
-	end
 	local verb = J.InLog(id) and J.Finished(id) and "turn in " or (not J.InLog(id) and "pick up " or "")
 	if name == quest.name then
 		row.afterTitle = verb == "" and name or (verb:gsub("^%l", string.upper) .. name)
@@ -140,14 +119,44 @@ local function afterRow(row, quest, chain, insideAt)
 		row.text = "After the run: pick up " .. name .. (details.pickup and (" from " .. details.pickup) or "")
 		row.target = J.StartSpot(id, details)
 	end
-	row.afterID = id
+	row.afterID, row.afterDetails = id, details
 	return row
+end
+
+-- the dungeon part is behind you and the chain goes on outside: the next step, and where
+local function afterRow(row, quest, chain, insideAt)
+	-- from the inside step itself: it may still need handing in
+	local last, i, nextStep = J.ChainPrereqEnd(quest, chain), insideAt, nil
+	while i <= last do
+		local stop = math.min(J.ChoiceEnd(chain, i), last)
+		local done = false
+		for k = i, stop do
+			local s = chain[k]
+			if type(s) == "table" and s.id and J.TurnedIn(s.id) then
+				done = true
+			end
+		end
+		if not done then
+			nextStep = chain[i]
+			break
+		end
+		i = stop + 1
+	end
+	if type(nextStep) == "table" and nextStep.id then
+		return pointAfter(row, quest, nextStep.id, J.StepDetails(nextStep.id), stepName(nextStep))
+	end
+	return pointAfter(row, quest, quest.id, quest, quest.name)
 end
 
 local function evaluateQuest(quest, dungeonName, level)
 	local row = { quest = quest, name = quest.name, level = quest.level, requires = quest.requires }
 
 	if J.TurnedIn(quest.id) then
+		for _, follow in ipairs(J.FollowUps(quest)) do
+			if not J.TurnedIn(follow.id) then
+				return pointAfter(row, quest, follow.id, follow.details, follow.name)
+			end
+		end
 		row.state, row.text = "done", "Done"
 		return row
 	end
@@ -307,10 +316,14 @@ end
 
 local function chainInfo(quest, dungeonName)
 	local chain = J.ChainOf(quest.id)
+	local follows = J.FollowUps(quest)
 	if type(chain) ~= "table" or #chain == 0 then
-		return nil
+		if not follows[1] then
+			return nil
+		end
+		chain = {}
 	end
-	local last = J.ChainPrereqEnd(quest, chain)
+	local last = #chain > 0 and J.ChainPrereqEnd(quest, chain) or 0
 	-- dungeonStep false on a chain: the dungeon part is a step, the rest comes after the run
 	local insideAt
 	if quest.dungeonStep == false then
@@ -365,6 +378,9 @@ local function chainInfo(quest, dungeonName)
 		add(quest.id, quest.name, "after")
 	else
 		add(quest.id, quest.name, J.PickupInside(quest, dungeonName) and "inside" or "dungeon")
+	end
+	for _, follow in ipairs(follows) do
+		add(follow.id, follow.name, "after")
 	end
 	return info
 end
