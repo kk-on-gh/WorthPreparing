@@ -28,6 +28,7 @@ API.RegisterGuidePanel({
 	refresh = function(holder) end, -- every time the panel refreshes while it shows
 	title = function() return MyAddon.DungeonName() end, -- optional
 	preview = function(holder) end, -- optional, for the arranger in Options
+	settings = function(pane) end, -- optional, the piece's settings in the arranger
 })
 ```
 
@@ -47,6 +48,7 @@ API.RegisterGuidePanel({
 | `refresh(holder)` | no | Updates the piece, on every refresh while it shows. Call `API.RefreshGuideWindow()` when your data changes. |
 | `title()` | no | The panel's title. The first piece in the stack that returns one wins. Otherwise it's the first piece's label. |
 | `preview(holder)` | no | Draws a sample of the piece into `holder`, once, for the preview the player arranges pieces on in Options. Make it look like the real thing with made-up content. **No secure frames**: the preview sits inside Options. Without one, Options shows the piece's name. |
+| `settings(pane)` | no | Builds the piece's settings into `pane`, once, the first time the player selects the piece in the arranger. See below. Check `API.guidePanelSettings` before relying on it. |
 
 ### Rules that keep the panel usable in combat
 
@@ -59,6 +61,17 @@ A piece can hold secure buttons (targeting a boss, for example), and the game wo
 
 The player can hide any piece or move it anywhere, so a piece never relies on another being there or next to it. If your loot list only makes sense under your boss row, give the list its own short header ("Loot from Mutanus") too.
 
+### Settings for your piece
+
+In Options, the Mini Panel section shows the panel's preview with a settings pane beside it. Clicking a piece selects it (it gets an outline), and the pane shows its settings: the piece's name, a "Show in the Mini Panel" switch, then whatever your `settings(pane)` builds.
+
+- Worth Preparing sets the pane's width. Anchor your widgets to its left and right edges and build them with `API.UI` (`CreateOptionCheckbox`, `CreateDropdown`, `CreateSmallSlider`...), so they match every theme.
+- Call `pane:SetHeight(h)` when you're done, and again whenever your own rows show or hide. The Options page grows or shrinks to fit.
+- When a setting changes how the piece looks, redraw your preview too, so the player sees the change straight away.
+- If `settings` errors, the pane says its settings couldn't load. Without `settings`, it says there's nothing to set.
+
+Keep the piece's settings here, not on your own Options page as well: one place for each setting, next to the preview it changes. `API.guidePanelSettings` is `true` from the version that supports this; with an older Worth Preparing, leave them out of its Options rather than keep a second copy.
+
 ### Player controls
 
 ```lua
@@ -66,7 +79,7 @@ API.GuidePanelShown(id)          -- false when the player hid it
 API.SetGuidePanelShown(id, shown)
 ```
 
-If your add-on has its own "show this in the Mini Panel" checkbox, read and write it through these two functions, so it and Options are the same switch.
+The "Show in the Mini Panel" switch at the top of each piece's settings is this one. If your add-on also needs it somewhere else, read and write it through these two functions, so they stay the same switch.
 
 ### Older add-ons
 

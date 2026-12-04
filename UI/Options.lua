@@ -103,7 +103,8 @@ function ns.CreateSectionBox(parent, y, height, title)
 	titleText:SetText(title)
 	Skin.Section(titleText)
 	box.titleText = titleText
-	ns.tourBoxes[title] = { box = box }
+	-- by page and title: an add-on's page can reuse one of Worth Preparing's titles
+	ns.tourBoxes[(ns.optionsPageBuilding or "wp") .. ":" .. title] = { box = box }
 	return box
 end
 
@@ -421,16 +422,34 @@ local function buildCorePage(child)
 	y = buildWindowBox(child, y)
 	y = buildListBox(child, y)
 	y = buildGuideBox(child, y)
-	-- only with an add-on that has pieces for it
-	y = ns.MiniPanel.BuildOptionsBox(child, y)
-	y = buildCharactersBox(child, y)
-	y = buildDangerBox(child, y)
+	-- only with an add-on that has pieces for it; its height follows the selected piece's settings, so
+	-- what's under it hangs from it
+	local rest, top, mini = child, y, nil
+	local function fit()
+		if mini then
+			child:SetHeight(-top + mini:GetHeight() + 6 + rest:GetHeight())
+		end
+	end
+	mini = ns.MiniPanel.BuildOptionsBox(child, y, fit)
+	if mini then
+		rest = CreateFrame("Frame", nil, child)
+		rest:SetPoint("TOPLEFT", mini, "BOTTOMLEFT", -12, -6)
+		rest:SetPoint("TOPRIGHT", mini, "BOTTOMRIGHT", 12, -6)
+		y = 0
+	end
+	y = buildCharactersBox(rest, y)
+	y = buildDangerBox(rest, y)
 
-	local about = ns.CreateLabel(child, "Worth Preparing " .. ns.GetAddonVersion()
+	local about = ns.CreateLabel(rest, "Worth Preparing " .. ns.GetAddonVersion()
 		.. ". Quest data comes live from ForeverDungeonJournal, so it's as current as your copy of that addon.", "GameFontDisableSmall")
 	about:SetPoint("TOPLEFT", 14, y - 6)
 	about:SetPoint("RIGHT", -14, 0)
-	child:SetHeight(-y + 40)
+	if mini then
+		rest:SetHeight(-y + 40)
+		fit()
+	else
+		child:SetHeight(-y + 40)
+	end
 end
 
 -- add-ons' pages (UI/API.lua) get a row of buttons above; without any, Options is the one page it always was
@@ -475,6 +494,7 @@ function ns.BuildOptionsPanel(parent)
 		indexOf[spec.id] = i
 		local scroll, child = createPage(parent, -30)
 		pages[i] = scroll
+		ns.optionsPageBuilding = spec.id
 		if i == 1 then
 			buildCorePage(child)
 		else
@@ -487,6 +507,7 @@ function ns.BuildOptionsPanel(parent)
 			end
 		end
 	end
+	ns.optionsPageBuilding = nil
 	show(1)
 	-- the tour: "wp" is Worth Preparing's own page, else an add-on's id
 	ns.SelectOptionsSubTab = function(id)

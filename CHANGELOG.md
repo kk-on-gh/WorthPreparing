@@ -4,7 +4,7 @@
 
 ### Added
 - Add-ons like Worth Preparing: Loot now share the Mini Panel inside dungeons, stacked, instead of taking turns.
-- A Mini Panel section in Options (only with an add-on that uses it): a preview of the panel where you drag pieces into the order you like and untick any you don't want.
+- A Mini Panel section in Options (only with an add-on that uses it): a preview of the panel where you drag pieces into the order you like, and click one to change its settings or hide it.
 - About lists the add-ons made for Worth Preparing, like Worth Preparing: Loot: whether you have each one, and where to get it if not.
 
 ### Changed

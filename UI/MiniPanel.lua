@@ -253,6 +253,8 @@ end
 -- Options --------------------------------------------------------------------------------------------------
 
 local MOCK_MIN_W, MOCK_MAX_W, MOCK_MIN_H, MOCK_MAX_H = 290, 340, 140, 360
+local CLICK_SLOP = 4 -- a press that moves less is a click
+local SETTINGS_TOP = 52 -- the pane's heading and show switch
 
 local function clamp(v, lo, hi)
 	return math.max(lo, math.min(hi, v))
@@ -263,10 +265,14 @@ local function sampleTitle()
 	return dungeon and dungeon.name or "The Deadmines"
 end
 
+local function errorHandler()
+	return geterrorhandler and geterrorhandler() or print
+end
+
 -- an add-on's own sample, or its name where it has none
 local function buildPreview(piece, holder)
 	if type(piece.preview) == "function" then
-		local ok = xpcall(function() piece.preview(holder) end, geterrorhandler and geterrorhandler() or print)
+		local ok = xpcall(function() piece.preview(holder) end, errorHandler())
 		if ok then
 			return
 		end
@@ -280,23 +286,106 @@ local function buildPreview(piece, holder)
 	end
 end
 
--- the Mini Panel as it'll look inside a dungeon: drag a piece to move it, untick it to hide it
-function MP.BuildOptionsBox(parent, y)
+-- a piece's settings: its name, the show switch, then what its add-on builds into the pane (settings(pane))
+local function buildSettings(piece, frame)
+	local heading = ns.CreateLabel(frame, nameOf(piece), "GameFontNormal")
+	heading:SetPoint("TOPLEFT", 0, 0)
+	local from = addonTitle(piece)
+	if from then
+		local sub = ns.CreateLabel(frame, "from " .. from, "GameFontDisableSmall")
+		sub:SetPoint("BOTTOMLEFT", heading, "BOTTOMRIGHT", 6, 0)
+	end
+	frame.show = ns.CreateOptionCheckbox(frame, -2, -22, "Show in the Mini Panel", not MP.Hidden(piece.id), function(checked)
+		MP.SetHidden(piece.id, not checked)
+	end, "Untick to leave " .. piece.label .. " out of the Mini Panel. It stays in this preview, so you can tick it again.")
+
+	local function newPane()
+		local pane = CreateFrame("Frame", nil, frame)
+		pane:SetPoint("TOPLEFT", 0, -SETTINGS_TOP)
+		pane:SetPoint("TOPRIGHT", 0, -SETTINGS_TOP)
+		pane:SetHeight(1)
+		return pane
+	end
+	local function note(pane, text)
+		local label = ns.CreateLabel(pane, text, "GameFontDisableSmall")
+		label:SetPoint("TOPLEFT", 4, -2)
+		label:SetPoint("RIGHT", 0, 0)
+		label:SetJustifyH("LEFT")
+		label:SetWordWrap(true)
+		pane:SetHeight(32)
+	end
+	local pane = newPane()
+	local function fit()
+		frame:SetHeight(SETTINGS_TOP + math.max(1, pane:GetHeight() or 1))
+		if frame.onFit then
+			frame.onFit()
+		end
+	end
+	if type(piece.settings) == "function" then
+		hooksecurefunc(pane, "SetHeight", fit)
+		pane:SetScript("OnSizeChanged", fit)
+		local ok = xpcall(function() piece.settings(pane) end, errorHandler())
+		if not ok then
+			pane:Hide()
+			pane = newPane()
+			note(pane, "Its settings couldn't load. /reload to try again. If it keeps happening, please tell its author.")
+		end
+	else
+		note(pane, "There's nothing to set for " .. piece.label .. ".")
+	end
+	fit()
+end
+
+-- an accent edge round the selected piece
+local function outline(frame)
+	local edges = {}
+	for i, edge in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+		local tex = frame:CreateTexture(nil, "OVERLAY")
+		tex:SetPoint(edge[1])
+		tex:SetPoint(edge[2])
+		if i <= 2 then
+			tex:SetHeight(2)
+		else
+			tex:SetWidth(2)
+		end
+		Skin.Accent(tex, 0.9)
+		tex:Hide()
+		edges[i] = tex
+	end
+	return function(shown)
+		for _, tex in ipairs(edges) do
+			tex:SetShown(shown)
+		end
+	end
+end
+
+-- The Mini Panel as it'll look inside a dungeon, beside the selected piece's settings. Click a piece to
+-- select it, drag it to move it. onResize() whenever the box's height changes (the settings pane grows)
+function MP.BuildOptionsBox(parent, y, onResize)
 	local pieces = MP.Pieces()
 	if #pieces == 0 then
-		return y
+		return nil
 	end
 	local savedW, savedH = ns.MiniPanelSize()
 	local mockW = clamp(savedW, MOCK_MIN_W, MOCK_MAX_W)
 	local chrome = MP.TOP + MP.BOTTOM
 	local _, _, allNeed = MP.Layout(pieces)
 	local fullH = clamp(math.max(savedH, allNeed + chrome), MOCK_MIN_H, MOCK_MAX_H)
-	local height = fullH + 46
-	local box = ns.CreateSectionBox(parent, y, height, "Mini Panel")
+	local box = ns.CreateSectionBox(parent, y, fullH + 90, "Mini Panel")
+
+	local reset = ns.CreateButton(box, "Reset", 80, 22, function() MP.Reset() end,
+		"Puts every piece back in its add-on's own order, and shows them all.")
+	reset:SetPoint("TOPRIGHT", -12, -28)
+	local help = ns.CreateLabel(box, "Inside a dungeon, while Guide Me has nothing to show, add-ons put their pieces here. "
+		.. "This is how it'll look. Click a piece to change its settings, or drag it up or down to move it.", "GameFontHighlightSmall")
+	help:SetPoint("TOPLEFT", 12, -30)
+	help:SetPoint("RIGHT", reset, "LEFT", -16, 0)
+	help:SetJustifyH("LEFT")
+	help:SetWordWrap(true)
 
 	local mock = CreateFrame("Frame", nil, box, "BackdropTemplate")
 	mock:SetSize(mockW, fullH)
-	mock:SetPoint("TOPLEFT", 12, -32)
+	mock:SetPoint("TOPLEFT", help, "BOTTOMLEFT", 0, -14)
 	ns.ApplyWindowChrome(mock, sampleTitle())
 	mock.close:EnableMouse(false)
 	local minimize = ns.CreateButton(mock, "_", 20, 18, function() end)
@@ -313,19 +402,57 @@ function MP.BuildOptionsBox(parent, y)
 	local lines = {}
 	local base = mock:GetFrameLevel()
 
-	local help = ns.CreateLabel(box, "Inside a dungeon, while Guide Me has nothing to show, add-ons put their pieces here. "
-		.. "This is how it'll look.\n\nDrag a piece up or down to move it. Untick one to hide it.", "GameFontHighlightSmall")
-	help:SetPoint("TOPLEFT", mock, "TOPRIGHT", 16, -4)
-	help:SetPoint("RIGHT", box, "RIGHT", -12, 0)
-	help:SetJustifyH("LEFT")
-	help:SetWordWrap(true)
-	local reset = ns.CreateButton(box, "Reset", 80, 22, function() MP.Reset() end,
-		"Puts every piece back in its add-on's own order, and shows them all.")
-	reset:SetPoint("TOPLEFT", help, "BOTTOMLEFT", 0, -12)
+	local host = CreateFrame("Frame", nil, box)
+	host:SetPoint("TOPLEFT", mock, "TOPRIGHT", 18, -4)
+	host:SetPoint("RIGHT", box, "RIGHT", -12, 0)
+	host:SetHeight(1)
 
-	local parts = {}
-	local dragging, grabOffset
+	local parts, settingsFrames = {}, {}
+	local selected = pieces[1].id
+	local pressed, pressY, dragging, grabOffset
 	local layout
+
+	local function resize()
+		local frame = settingsFrames[selected]
+		local paneH = frame and frame:GetHeight() or 0
+		local helpH = math.max(12, math.ceil(help:GetStringHeight() or 12))
+		local h = math.floor(30 + helpH + 14 + math.max(fullH, paneH + 4) + 12 + 0.5)
+		if math.abs((box:GetHeight() or 0) - h) >= 1 then
+			box:SetHeight(h)
+			if onResize then
+				onResize()
+			end
+		end
+	end
+
+	local function selectPiece(id)
+		selected = id
+		local frame = settingsFrames[id]
+		if not frame then
+			for _, piece in ipairs(MP.Pieces()) do
+				if piece.id == id then
+					frame = CreateFrame("Frame", nil, host)
+					frame:SetPoint("TOPLEFT", 0, 0)
+					frame:SetPoint("TOPRIGHT", 0, 0)
+					frame:SetHeight(1)
+					settingsFrames[id] = frame
+					buildSettings(piece, frame)
+					frame.onFit = function()
+						if selected == id then
+							resize()
+						end
+					end
+				end
+			end
+		end
+		for other, f in pairs(settingsFrames) do
+			f:SetShown(other == id)
+		end
+		for pid, part in pairs(parts) do
+			part.mark(pid == id)
+		end
+		resize()
+	end
 
 	local function partFor(piece)
 		local part = parts[piece.id]
@@ -349,27 +476,19 @@ function MP.BuildOptionsBox(parent, y)
 		part.wash:SetAllPoints()
 		Skin.Hover(part.wash, 0.12)
 		part.wash:Hide()
+		part.mark = outline(overlay)
+		part.mark(piece.id == selected)
 		part.hiddenText = ns.CreateLabel(overlay, nameOf(piece) .. " (hidden)", "GameFontDisableSmall")
 		part.hiddenText:SetPoint("LEFT", 6, 0)
-		part.check = ns.CreateSmallCheckbox(overlay, 18, not MP.Hidden(piece.id), function(checked)
-			MP.SetHidden(piece.id, not checked)
-		end)
-		part.check:SetPoint("TOPRIGHT", 0, 1)
-		ns.AttachTooltip(part.check, "Show " .. piece.label .. " in the Mini Panel.")
 		local from = addonTitle(piece)
-		ns.AttachTooltip(overlay, nameOf(piece) .. (from and (", from " .. from) or "") .. ".\n\nDrag it up or down to move it.")
+		ns.AttachTooltip(overlay, nameOf(piece) .. (from and (", from " .. from) or "")
+			.. ".\n\nClick it to change its settings. Drag it up or down to move it.")
 		overlay:HookScript("OnEnter", function()
 			part.wash:Show()
-			if SetCursor then
-				pcall(SetCursor, "UI_MOVE_CURSOR")
-			end
 		end)
 		overlay:HookScript("OnLeave", function()
 			if dragging ~= piece then
 				part.wash:Hide()
-			end
-			if ResetCursor then
-				pcall(ResetCursor)
 			end
 		end)
 		overlay:SetScript("OnMouseDown", function(_, button)
@@ -378,28 +497,42 @@ function MP.BuildOptionsBox(parent, y)
 			end
 			local scale = mock:GetEffectiveScale()
 			local _, cy = GetCursorPosition()
-			grabOffset = (mock:GetTop() - MP.TOP) - cy / scale - (part.top or 0)
-			dragging = piece
-			part.holder:SetFrameLevel(base + 30)
-			overlay:SetFrameLevel(base + 45)
-			mock:SetScript("OnUpdate", function() layout() end)
+			pressY = cy / scale
+			pressed = piece
+			grabOffset = (mock:GetTop() - MP.TOP) - pressY - (part.top or 0)
+			mock:SetScript("OnUpdate", function()
+				if not dragging then
+					local _, y = GetCursorPosition()
+					if math.abs(y / mock:GetEffectiveScale() - pressY) < CLICK_SLOP then
+						return
+					end
+					dragging = piece
+					part.holder:SetFrameLevel(base + 30)
+					overlay:SetFrameLevel(base + 45)
+				end
+				layout()
+			end)
 		end)
 		overlay:SetScript("OnMouseUp", function()
-			if dragging ~= piece then
+			if pressed ~= piece then
 				return
 			end
+			pressed = nil
 			mock:SetScript("OnUpdate", nil)
-			dragging = nil
-			part.holder:SetFrameLevel(base + 2)
-			overlay:SetFrameLevel(base + 40)
-			if not overlay:IsMouseOver() then
-				part.wash:Hide()
+			if dragging == piece then
+				dragging = nil
+				part.holder:SetFrameLevel(base + 2)
+				overlay:SetFrameLevel(base + 40)
+				if not overlay:IsMouseOver() then
+					part.wash:Hide()
+				end
+				local ids = {}
+				for i, p in ipairs(part.order or {}) do
+					ids[i] = p.id
+				end
+				MP.SetOrder(ids)
 			end
-			local ids = {}
-			for i, p in ipairs(part.order or {}) do
-				ids[i] = p.id
-			end
-			MP.SetOrder(ids)
+			selectPiece(piece.id)
 		end)
 		return part
 	end
@@ -455,7 +588,6 @@ function MP.BuildOptionsBox(parent, y)
 			local hidden = collapsed[piece.id] == true
 			part.holder:SetShown(not hidden)
 			part.hiddenText:SetShown(hidden)
-			part.check:SetChecked(not hidden)
 			if piece == dragging then
 				place(part, clamp(dragTop, 0, math.max(0, area - spot.height)), spot.height)
 			else
@@ -467,6 +599,9 @@ function MP.BuildOptionsBox(parent, y)
 		MP.PlaceDividers(mock, lineHost, lines, dividers)
 		mock.title:SetText(sampleTitle())
 		reset:SetEnabled(MP.Customized())
+		for id, frame in pairs(settingsFrames) do
+			frame.show:SetChecked(not MP.Hidden(id))
+		end
 	end
 
 	MP.OnChange(function()
@@ -477,8 +612,10 @@ function MP.BuildOptionsBox(parent, y)
 	box:HookScript("OnShow", function()
 		if not dragging then
 			layout()
+			resize()
 		end
 	end)
 	layout()
-	return y - height - 6
+	selectPiece(selected)
+	return box
 end

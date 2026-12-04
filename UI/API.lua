@@ -72,9 +72,13 @@ end
 --     default 60); the window grows to fit. Any other kind is a section (API.guideKinds lists what's built)
 --   order: where it goes by default, low first (default 500; ties by addon, then id). The player can move or hide it
 --   preview(holder) once: a sample for the arranger in Options. No secure frames in it
+--   settings(pane) once, when the player first selects the piece in the arranger: build its settings into
+--     pane (WP sets the width), then pane:SetHeight(h), again whenever its rows show or hide
 -- Without kind: the 0.3 contract, one section that sorts out its own gap under the title.
 -- Register while loading, like tabs.
 API.guideKinds = { strip = true, section = true }
+-- settings(pane) is supported
+API.guidePanelSettings = true
 
 ns.guidePanels = {}
 function API.RegisterGuidePanel(spec)
@@ -100,11 +104,12 @@ function API.RegisterGuidePanel(spec)
 		height = strip and clamp(spec.height, 12, 120, 20) or nil,
 		minHeight = (not strip) and clamp(spec.minHeight, 24, 300, 60) or nil,
 		preview = type(spec.preview) == "function" and spec.preview or nil,
+		settings = type(spec.settings) == "function" and spec.settings or nil,
 	}
 	return true
 end
 
--- the player's switch for a piece (Options, Mini Panel), so an add-on's own checkbox can be the same one
+-- the player's switch for a piece (its first row in Options, Mini Panel)
 function API.GuidePanelShown(id)
 	return not ns.MiniPanel.Hidden(id)
 end

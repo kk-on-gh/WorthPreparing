@@ -314,6 +314,11 @@ local function buildCallout()
 	boxProxy = CreateFrame("Frame", nil, UIParent)
 end
 
+-- Options boxes are keyed by page and title (UI/Options.lua CreateSectionBox)
+local function boxKey(step)
+	return (step.page or "wp") .. ":" .. step.box
+end
+
 -- boxes the tour opened, closed again when it moves on
 local expandedByTour = {}
 
@@ -523,7 +528,7 @@ local function placeUnsafe(step)
 
 	local target
 	if step.box then
-		target = boxTarget(step.box)
+		target = boxTarget(boxKey(step))
 	else
 		target = resolveTarget(step.target)
 	end
@@ -602,8 +607,8 @@ local function leaveStep(nextStep)
 		return
 	end
 	runHook(step, "onLeave")
-	if step.box and not (nextStep and nextStep.box == step.box) then
-		collapseBox(step.box)
+	if step.box and not (nextStep and nextStep.box and boxKey(nextStep) == boxKey(step)) then
+		collapseBox(boxKey(step))
 	end
 end
 
@@ -623,7 +628,7 @@ function ns.ShowTourStep(index)
 		ns.SelectOptionsSubTab(step.page)
 	end
 	if step.box then
-		expandBox(step.box)
+		expandBox(boxKey(step))
 	end
 	runHook(step, "onEnter")
 	-- tab switches, box rebuilds and filter reflow settle on the next frame; a box is
@@ -633,7 +638,7 @@ function ns.ShowTourStep(index)
 			return
 		end
 		if step.box then
-			scrollToBox(step.box)
+			scrollToBox(boxKey(step))
 			C_Timer.After(0, function()
 				if tour and stepIndex == index then
 					place(step)
