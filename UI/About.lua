@@ -252,6 +252,143 @@ local function sectionLabel(parent, text, size)
 	return label
 end
 
+-- released add-ons built on Worth Preparing, listed whether installed or not
+local COMPANIONS = {
+	{
+		addon = "WorthPreparing_Loot",
+		name = "Worth Preparing: Loot",
+		text = "What every dungeon's bosses, rares, trash and quests give, a wishlist, and the next boss's loot inside.",
+		url = "https://www.curseforge.com/wow/addons/worth-preparing-loot",
+	},
+}
+
+local function addonCall(fname, ...)
+	local fn = (C_AddOns and C_AddOns[fname]) or _G[fname]
+	if not fn then
+		return nil
+	end
+	local ok, a, b, c, d, e = pcall(fn, ...)
+	if ok then
+		return a, b, c, d, e
+	end
+end
+
+local function plainText(text)
+	return (tostring(text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+
+-- "Installed (0.1.2)", "Installed, turned off", "Installed, but it didn't load" or "Not installed"
+local function companionStatus(addon)
+	if addonCall("IsAddOnLoaded", addon) then
+		local v = addonCall("GetAddOnMetadata", addon, "Version")
+		return true, v and ("Installed (" .. v .. ")") or "Installed"
+	end
+	if addonCall("DoesAddOnExist", addon) == false then
+		return false, "Not installed"
+	end
+	local name, _, _, _, reason = addonCall("GetAddOnInfo", addon)
+	if not name or reason == "MISSING" then
+		return false, "Not installed"
+	end
+	return true, reason == "DISABLED" and "Installed, turned off" or "Installed, but it didn't load"
+end
+
+-- ours first, then anyone else's that registered something with the API
+local function companionList()
+	local list, seen = {}, { [ns.name] = true }
+	for _, c in ipairs(COMPANIONS) do
+		seen[c.addon] = true
+		list[#list + 1] = c
+	end
+	for _, group in ipairs({ ns.pluginTabs, ns.pluginOptions, ns.pluginChangelogs, ns.guidePanels }) do
+		for _, spec in ipairs(group or {}) do
+			local addon = spec.addon
+			if type(addon) == "string" and not seen[addon] then
+				seen[addon] = true
+				list[#list + 1] = {
+					addon = addon,
+					name = plainText(addonCall("GetAddOnMetadata", addon, "Title") or addon),
+					text = plainText(addonCall("GetAddOnMetadata", addon, "Notes")),
+				}
+			end
+		end
+	end
+	return list
+end
+
+-- a read-only edit box, so the value can be selected and copied
+local function copyBox(parent, value, height)
+	local measure = Skin.Text(parent, "ARTWORK", "GameFontHighlightSmall")
+	measure:SetText(value)
+	local width = math.ceil(measure:GetStringWidth()) + 4
+	measure:Hide()
+	local box = CreateFrame("EditBox", nil, parent)
+	Skin.SetFont(box, "GameFontHighlightSmall")
+	box:SetAutoFocus(false)
+	box:SetJustifyH("RIGHT")
+	box:SetSize(width, height)
+	box:SetText(value)
+	box:SetCursorPosition(0)
+	box:SetScript("OnTextChanged", function(self, userInput)
+		if userInput then
+			self:SetText(value)
+			self:HighlightText()
+		end
+	end)
+	box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+	box:SetScript("OnEditFocusLost", function(self) self:HighlightText(0, 0) end)
+	box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+	box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+	ns.AttachTooltip(box, "Click, then Ctrl+C to copy.")
+	return box
+end
+
+-- one line each: name, what it does, and whether you have it (or where to get it)
+local function buildCompanions(parent, anchor, size)
+	local list = companionList()
+	if #list == 0 then
+		return anchor
+	end
+	local label = sectionLabel(parent, "Add-ons for Worth Preparing", size)
+	label:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -14)
+	local prev = label
+	for i, c in ipairs(list) do
+		local row = CreateFrame("Frame", nil, parent)
+		row:SetHeight(16)
+		row:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, i == 1 and -6 or -3)
+		row:SetPoint("RIGHT", parent, "RIGHT", 0, 0)
+		local name = Skin.Text(row, "ARTWORK", "GameFontNormalSmall")
+		name:SetPoint("LEFT", 0, 0)
+		name:SetText(c.name)
+		local installed, status = companionStatus(c.addon)
+		local right
+		if not installed and c.url then
+			right = copyBox(row, c.url, 16)
+			right:SetPoint("RIGHT", 0, 0)
+			local text = Skin.Text(row, "ARTWORK", "GameFontDisableSmall")
+			text:SetPoint("RIGHT", right, "LEFT", -6, 0)
+			text:SetText(status .. ", get it at")
+			right = text
+		else
+			right = Skin.Text(row, "ARTWORK", installed and "GameFontHighlightSmall" or "GameFontDisableSmall")
+			right:SetPoint("RIGHT", 0, 0)
+			right:SetText(status)
+		end
+		local desc = Skin.Text(row, "ARTWORK", "GameFontHighlightSmall")
+		desc:SetPoint("LEFT", name, "RIGHT", 10, 0)
+		desc:SetPoint("RIGHT", right, "LEFT", -14, 0)
+		desc:SetJustifyH("LEFT")
+		desc:SetWordWrap(false)
+		desc:SetAlpha(0.75)
+		desc:SetText(c.text or "")
+		if c.text and c.text ~= "" then
+			ns.AttachTooltip(row, c.name .. "\n\n" .. c.text)
+		end
+		prev = row
+	end
+	return prev
+end
+
 function ns.BuildAboutPanel(parent)
 	local PAD = 20
 	expandMissedVersions()
@@ -310,8 +447,10 @@ function ns.BuildAboutPanel(parent)
 		.. "Pick a dungeon to see if you're ready to go in, and if you're not, Guide Me takes you to everything you're missing.\n"
 		.. "Please feel very free to share any feedback, bug reports, feature requests, etc with me, I'd love to hear from you.")
 
+	local companions = buildCompanions(header, welcome, titleSize - 2)
+
 	local patchNotesLabel = sectionLabel(header, "Patch Notes", titleSize - 2)
-	patchNotesLabel:SetPoint("TOPLEFT", welcome, "BOTTOMLEFT", 0, -14)
+	patchNotesLabel:SetPoint("TOPLEFT", companions, "BOTTOMLEFT", 0, -14)
 
 	-- values are read-only edit boxes so they can be selected and copied
 	local contactHeading = Skin.Text(header, "ARTWORK", "GameFontNormalSmall")
@@ -322,30 +461,8 @@ function ns.BuildAboutPanel(parent)
 	local lineHeight = math.ceil(contactHeading:GetStringHeight())
 
 	local function addContactLine(anchor, label, value)
-		local measure = Skin.Text(header, "ARTWORK", "GameFontHighlightSmall")
-		measure:SetText(value)
-		local width = math.ceil(measure:GetStringWidth()) + 4
-		measure:Hide()
-
-		local valueBox = CreateFrame("EditBox", nil, header)
-		Skin.SetFont(valueBox, "GameFontHighlightSmall")
-		valueBox:SetAutoFocus(false)
-		valueBox:SetJustifyH("RIGHT")
-		valueBox:SetSize(width, lineHeight)
+		local valueBox = copyBox(header, value, lineHeight)
 		valueBox:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -3)
-		valueBox:SetText(value)
-		valueBox:SetCursorPosition(0)
-		valueBox:SetScript("OnTextChanged", function(self, userInput)
-			if userInput then
-				self:SetText(value)
-				self:HighlightText()
-			end
-		end)
-		valueBox:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
-		valueBox:SetScript("OnEditFocusLost", function(self) self:HighlightText(0, 0) end)
-		valueBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-		valueBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-		ns.AttachTooltip(valueBox, "Click, then Ctrl+C to copy.")
 
 		local labelText = Skin.Text(header, "ARTWORK", "GameFontNormalSmall")
 		labelText:SetPoint("RIGHT", valueBox, "LEFT", -4, 0)
