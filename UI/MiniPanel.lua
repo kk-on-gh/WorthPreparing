@@ -336,26 +336,18 @@ local function buildSettings(piece, frame)
 	fit()
 end
 
--- an accent edge round the selected piece
-local function outline(frame)
-	local edges = {}
-	for i, edge in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
-		local tex = frame:CreateTexture(nil, "OVERLAY")
-		tex:SetPoint(edge[1])
-		tex:SetPoint(edge[2])
-		if i <= 2 then
-			tex:SetHeight(2)
-		else
-			tex:SetWidth(2)
-		end
-		Skin.Accent(tex, 0.9)
-		tex:Hide()
-		edges[i] = tex
+-- a wash on the selected piece, fainter than the hover one: the preview should still read as the panel
+local function selectedWash(frame)
+	local tex = frame:CreateTexture(nil, "BACKGROUND", nil, -1)
+	tex:SetAllPoints()
+	if Skin.IsActive() then
+		tex:SetColorTexture(1, 1, 1, 0.03)
+	else
+		tex:SetColorTexture(1, 0.82, 0, 0.06)
 	end
+	tex:Hide()
 	return function(shown)
-		for _, tex in ipairs(edges) do
-			tex:SetShown(shown)
-		end
+		tex:SetShown(shown)
 	end
 end
 
@@ -476,7 +468,7 @@ function MP.BuildOptionsBox(parent, y, onResize)
 		part.wash:SetAllPoints()
 		Skin.Hover(part.wash, 0.12)
 		part.wash:Hide()
-		part.mark = outline(overlay)
+		part.mark = selectedWash(overlay)
 		part.mark(piece.id == selected)
 		part.hiddenText = ns.CreateLabel(overlay, nameOf(piece) .. " (hidden)", "GameFontDisableSmall")
 		part.hiddenText:SetPoint("LEFT", 6, 0)
