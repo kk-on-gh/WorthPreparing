@@ -2,6 +2,9 @@
 
 ## [0.4.1]
 
+### Added
+- About lists the add-ons made for Worth Preparing, like Worth Preparing: Loot: whether you have each one, and where to get it if not.
+
 ### Fixed
 - A few quest chains carry on after the dungeon's quest is handed in, and Worth Preparing stopped a step short: Shaw Needs To Know (Alcaz Prison), To Ironforge or To the Undercity for Yagyin's Digest (Uldaman), and Passing the Blame, then Agamaggan's Blood (Maraudon). They now show under After the run, and Guide Me takes you to them.
 
