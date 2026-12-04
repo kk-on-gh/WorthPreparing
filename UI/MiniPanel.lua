@@ -166,6 +166,38 @@ function MP.Reset()
 	changed()
 end
 
+-- a piece's size after registering: { height } for a strip, { minHeight } for a section, clamped like at
+-- registration. Not saved: the add-on sets it each session. The window catches up on its next (coalesced) refresh
+function MP.SetSize(id, size)
+	if type(size) ~= "table" then
+		return false
+	end
+	for _, piece in ipairs(ns.guidePanels or {}) do
+		if piece.id == id then
+			local field, lo, hi
+			if piece.kind == "strip" and tonumber(size.height) then
+				field, lo, hi = "height", 12, 120
+			elseif piece.kind == "section" and tonumber(size.minHeight) then
+				field, lo, hi = "minHeight", 24, 300
+			else
+				return false
+			end
+			local value = math.max(lo, math.min(hi, tonumber(size[field])))
+			if value ~= piece[field] then
+				piece[field] = value
+				for _, fn in ipairs(listeners) do
+					pcall(fn)
+				end
+				if ns.RefreshAll then
+					ns.RefreshAll()
+				end
+			end
+			return true
+		end
+	end
+	return false
+end
+
 function MP.OnChange(fn)
 	listeners[#listeners + 1] = fn
 end
@@ -358,11 +390,17 @@ function MP.BuildOptionsBox(parent, y, onResize)
 	if #pieces == 0 then
 		return nil
 	end
-	local savedW, savedH = ns.MiniPanelSize()
+	local savedW = ns.MiniPanelSize()
 	local mockW = clamp(savedW, MOCK_MIN_W, MOCK_MAX_W)
 	local chrome = MP.TOP + MP.BOTTOM
-	local _, _, allNeed = MP.Layout(pieces)
-	local fullH = clamp(math.max(savedH, allNeed + chrome), MOCK_MIN_H, MOCK_MAX_H)
+	-- the panel's size, never under what every piece needs (an add-on can resize its piece)
+	local fullH
+	local function measure()
+		local _, savedH = ns.MiniPanelSize()
+		local _, _, allNeed = MP.Layout(MP.Pieces())
+		fullH = math.max(clamp(savedH, MOCK_MIN_H, MOCK_MAX_H), allNeed + chrome)
+	end
+	measure()
 	local box = ns.CreateSectionBox(parent, y, fullH + 90, "Mini Panel")
 
 	local reset = ns.CreateButton(box, "Reset", 80, 22, function() MP.Reset() end,
@@ -544,6 +582,7 @@ function MP.BuildOptionsBox(parent, y, onResize)
 
 	-- while dragging, the others make room around where the dragged one would land
 	layout = function()
+		measure()
 		local order = MP.Pieces()
 		local collapsed = {}
 		for _, piece in ipairs(order) do
@@ -600,6 +639,7 @@ function MP.BuildOptionsBox(parent, y, onResize)
 		for id, frame in pairs(settingsFrames) do
 			frame.show:SetChecked(not MP.Hidden(id))
 		end
+		resize()
 	end
 
 	MP.OnChange(function()

@@ -79,6 +79,8 @@ end
 API.guideKinds = { strip = true, section = true }
 -- settings(pane) is supported
 API.guidePanelSettings = true
+-- API.SetGuidePanelSize is supported
+API.guidePanelResize = true
 
 ns.guidePanels = {}
 function API.RegisterGuidePanel(spec)
@@ -116,6 +118,13 @@ end
 
 function API.SetGuidePanelShown(id, shown)
 	ns.MiniPanel.SetHidden(id, not shown)
+end
+
+-- a piece's size after registering, any time: { height = h } for a strip (12-120), { minHeight = h } for a
+-- section (24-300). false for an unknown id or the wrong field for its kind. Not saved: set it each session.
+-- The panel re-lays out like a show or hide (after combat, if in one)
+function API.SetGuidePanelSize(id, size)
+	return ns.MiniPanel.SetSize(id, size)
 end
 
 -- redraw the Mini Panel soon (coalesced), for a piece whose content changed

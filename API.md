@@ -43,7 +43,7 @@ API.RegisterGuidePanel({
 | `addon` | no | Your add-on's folder name, for Options and `/wprep debug`. |
 | `kind` | no | `"strip"`: a fixed height. `"section"`: shares the space left after the strips. Any other value is treated as `"section"`, so an older Worth Preparing still shows a piece from a newer add-on. `API.guideKinds` lists the kinds this version builds. |
 | `height` | strips | A strip's height, 12 to 120 (default 20). |
-| `minHeight` | no | The least a section needs, 24 to 300 (default 60). Sections share what's left in proportion to their `minHeight`. If they don't fit, the panel grows. |
+| `minHeight` | no | The least a section needs, 24 to 300 (default 60). Sections share what's left in proportion to their `minHeight`. If they don't fit, the panel grows. Both sizes can change later (see below). |
 | `order` | no | Default place in the stack, low first (default 500). Ties go by `addon`, then `id`. Leave gaps (300, 500, 700) so other add-ons can fit between. |
 | `refresh(holder)` | no | Updates the piece, on every refresh while it shows. Call `API.RefreshGuideWindow()` when your data changes. |
 | `title()` | no | The panel's title. The first piece in the stack that returns one wins. Otherwise it's the first piece's label. |
@@ -60,6 +60,19 @@ A piece can hold secure buttons (targeting a boss, for example), and the game wo
 ### Each piece stands alone
 
 The player can hide any piece or move it anywhere, so a piece never relies on another being there or next to it. If your loot list only makes sense under your boss row, give the list its own short header ("Loot from Mutanus") too.
+
+### Changing your piece's size
+
+```lua
+if API.guidePanelResize then
+	API.SetGuidePanelSize("loot.list", { minHeight = 140 }) -- a section
+	API.SetGuidePanelSize("runs.timer", { height = 24 })    -- a strip
+end
+```
+
+- A strip takes `height` (12 to 120), a section `minHeight` (24 to 300), clamped like at registration. It returns `false` for an unknown id, or the wrong field for the piece's kind.
+- Call it any time: while loading (from your saved settings), with the panel up, or from your settings pane. Worth Preparing doesn't save it, so set it again each session.
+- The panel re-lays out as it does when a piece is shown or hidden: it grows if the pieces now need more, sections share what's left again, and in combat it waits until the fight ends. The arranger's preview follows straight away; redraw your preview from your holder's `OnSizeChanged` if it depends on the size.
 
 ### Settings for your piece
 
