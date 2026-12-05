@@ -327,6 +327,9 @@ function W.OpenMap(spot)
 		ShowUIPanel(WorldMapFrame)
 		WorldMapFrame:SetMapID(spot.mapID)
 	end
+	if ns.KeepBehindMap then
+		ns.KeepBehindMap()
+	end
 	if not (spot.x and spot.y) then
 		return
 	end

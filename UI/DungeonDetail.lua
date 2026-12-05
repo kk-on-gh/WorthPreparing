@@ -113,6 +113,18 @@ local function getHeader(index)
 	return fs
 end
 
+-- the part of a row in your own log (the step it's on, what comes after the run, else the quest), if any
+local function loggedQuest(row)
+	if ns.ViewingCharacter() or not ns.Journal.HasQuestLog() then
+		return nil
+	end
+	for _, id in ipairs({ row.afterID or false, row.step and row.step.id or false, row.quest.id }) do
+		if id and ns.Journal.InLog(id) then
+			return id
+		end
+	end
+end
+
 local function rowTooltip(self)
 	local row = self.data
 	if not row then
@@ -155,7 +167,11 @@ local function rowTooltip(self)
 		GameTooltip:AddLine(ns.Clean(quest.note), 0.7, 0.7, 0.7, true)
 	end
 	GameTooltip:AddLine(" ")
-	GameTooltip:AddLine("Click to open it in the Dungeon Journal", 0.5, 0.5, 0.5)
+	if loggedQuest(row) then
+		GameTooltip:AddLine("Click to open it in your quest log, Shift-click for the Dungeon Journal", 0.5, 0.5, 0.5)
+	else
+		GameTooltip:AddLine("Click to open it in the Dungeon Journal", 0.5, 0.5, 0.5)
+	end
 	GameTooltip:Show()
 end
 
@@ -202,7 +218,14 @@ local function getRow(index)
 	row:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	row:SetScript("OnClick", function(self)
 		local data = self.data
-		if data and not ns.Journal.OpenQuest(pane.dungeonName, data.quest.id, data.step and data.step.id) then
+		if not data then
+			return
+		end
+		local logged = not IsShiftKeyDown() and loggedQuest(data)
+		if logged and ns.Journal.OpenInQuestLog(logged) then
+			return
+		end
+		if not ns.Journal.OpenQuest(pane.dungeonName, data.quest.id, data.step and data.step.id) then
 			ns.Print("Couldn't open the Dungeon Journal on that quest.")
 		end
 	end)
@@ -580,9 +603,9 @@ local function buildHeader(parent)
 	end, "Puts every quest you skipped this trip back in.")
 	header.undo:SetPoint("RIGHT", header.skip, "LEFT", -6, 0)
 	header.undo:Hide()
-	header.window = ns.CreateButton(header, "Show guide window", 130, 22, function()
+	header.window = ns.CreateButton(header, "Show Mini Panel", 130, 22, function()
 		ns.ShowGuideWindow()
-	end, "Brings back the small Guide Me window with the next stop.")
+	end, "Brings back the Mini Panel with the next stop.")
 	header.window:SetPoint("TOPRIGHT", header.skip, "BOTTOMRIGHT", 0, -4)
 	header.window:Hide()
 	ns.RegisterTourTarget("dungeons.verdict", header)

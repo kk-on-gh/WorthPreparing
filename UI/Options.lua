@@ -13,7 +13,7 @@ StaticPopupDialogs["WPREP_SKIN_RELOAD"] = {
 }
 
 StaticPopupDialogs["WPREP_CONFIRM_RESET_UI"] = {
-	text = "Reset Worth Preparing's windows (position, size, scale, opacity) and minimap button? Your UI will reload.",
+	text = "Reset Worth Preparing's windows and the Mini Panel (position, size, scale, opacity) and minimap button? Your UI will reload.",
 	button1 = "Reset UI",
 	button2 = "Cancel",
 	OnAccept = function()
@@ -103,7 +103,8 @@ function ns.CreateSectionBox(parent, y, height, title)
 	titleText:SetText(title)
 	Skin.Section(titleText)
 	box.titleText = titleText
-	ns.tourBoxes[title] = { box = box }
+	-- by page and title: an add-on's page can reuse one of Worth Preparing's titles
+	ns.tourBoxes[(ns.optionsPageBuilding or "wp") .. ":" .. title] = { box = box }
 	return box
 end
 
@@ -353,20 +354,20 @@ local function buildGuideBox(parent, y)
 		settings.announceOnEnter = checked
 	end, "A note in your own chat window when you walk into a dungeon you still have quests to get for. "
 		.. "It's never sent to your group or anyone else.")
-	buildCheckbox(box, 10, -84, "Show a small next-stop window while Guide Me runs", settings.guideWindow, function(checked)
+	buildCheckbox(box, 10, -84, "Show the Mini Panel while Guide Me runs", settings.guideWindow, function(checked)
 		settings.guideWindow = checked
 		ns.RefreshAll()
-	end, "A small window with the next stop, where it is and how far, that stays up while you're being guided. "
+	end, "The Mini Panel is a small window with the next stop, where it is and how far, that stays up while you're being guided. "
 		.. "Drag it anywhere. Closing it hides it for that trip; /wprep guide brings it back.")
 
 	-- add-ons that borrow the window follow these too
 	buildSlider(box, {
-		x = 10, y = -112, label = "Guide Me window opacity", min = 0.3, max = 1.0, step = 0.05, width = 150,
+		x = 10, y = -112, label = "Mini Panel opacity", min = 0.3, max = 1.0, step = 0.05, width = 150,
 		getValue = function() return settings.guideAlpha end,
 		setValue = function(value) ns.SetGuideWindowAlpha(value) end,
 	})
 	buildSlider(box, {
-		x = 200, y = -112, label = "Guide Me window scale", min = 0.6, max = 2.0, step = 0.05, width = 150, commitOnRelease = true,
+		x = 200, y = -112, label = "Mini Panel scale", min = 0.6, max = 2.0, step = 0.05, width = 150, commitOnRelease = true,
 		getValue = function() return settings.guideScale end,
 		setValue = function(value) ns.SetGuideWindowScale(value) end,
 	})
@@ -397,7 +398,7 @@ local function buildDangerBox(parent, y)
 	local box = createSectionBox(parent, y, height, "Danger Zone")
 	box.titleText:SetTextColor(1, 0.4, 0.4)
 	local resetUI = ns.CreateButton(box, "Reset UI", 100, 22, function() StaticPopup_Show("WPREP_CONFIRM_RESET_UI") end,
-		"Position, size, scale and opacity of the main and Guide Me windows, and the minimap button. Reloads your UI.")
+		"Position, size, scale and opacity of the main window and the Mini Panel, and the minimap button. Reloads your UI.")
 	resetUI:SetPoint("TOPLEFT", 10, -30)
 	return y - height - 6
 end
@@ -421,14 +422,34 @@ local function buildCorePage(child)
 	y = buildWindowBox(child, y)
 	y = buildListBox(child, y)
 	y = buildGuideBox(child, y)
-	y = buildCharactersBox(child, y)
-	y = buildDangerBox(child, y)
+	-- only with an add-on that has pieces for it; its height follows the selected piece's settings, so
+	-- what's under it hangs from it
+	local rest, top, mini = child, y, nil
+	local function fit()
+		if mini then
+			child:SetHeight(-top + mini:GetHeight() + 6 + rest:GetHeight())
+		end
+	end
+	mini = ns.MiniPanel.BuildOptionsBox(child, y, fit)
+	if mini then
+		rest = CreateFrame("Frame", nil, child)
+		rest:SetPoint("TOPLEFT", mini, "BOTTOMLEFT", -12, -6)
+		rest:SetPoint("TOPRIGHT", mini, "BOTTOMRIGHT", 12, -6)
+		y = 0
+	end
+	y = buildCharactersBox(rest, y)
+	y = buildDangerBox(rest, y)
 
-	local about = ns.CreateLabel(child, "Worth Preparing " .. ns.GetAddonVersion()
+	local about = ns.CreateLabel(rest, "Worth Preparing " .. ns.GetAddonVersion()
 		.. ". Quest data comes live from ForeverDungeonJournal, so it's as current as your copy of that addon.", "GameFontDisableSmall")
 	about:SetPoint("TOPLEFT", 14, y - 6)
 	about:SetPoint("RIGHT", -14, 0)
-	child:SetHeight(-y + 40)
+	if mini then
+		rest:SetHeight(-y + 40)
+		fit()
+	else
+		child:SetHeight(-y + 40)
+	end
 end
 
 -- add-ons' pages (UI/API.lua) get a row of buttons above; without any, Options is the one page it always was
@@ -473,6 +494,7 @@ function ns.BuildOptionsPanel(parent)
 		indexOf[spec.id] = i
 		local scroll, child = createPage(parent, -30)
 		pages[i] = scroll
+		ns.optionsPageBuilding = spec.id
 		if i == 1 then
 			buildCorePage(child)
 		else
@@ -485,6 +507,7 @@ function ns.BuildOptionsPanel(parent)
 			end
 		end
 	end
+	ns.optionsPageBuilding = nil
 	show(1)
 	-- the tour: "wp" is Worth Preparing's own page, else an add-on's id
 	ns.SelectOptionsSubTab = function(id)

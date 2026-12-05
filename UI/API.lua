@@ -60,10 +60,28 @@ function API.RegisterOptions(spec)
 	return true
 end
 
--- spec: id, label (for "showing <label> instead"), addon, wants() whether it has something to show right now,
--- build(holder) once, refresh(holder) on every refresh while it's showing, title() for the window's title.
--- Guide Me's small window lends itself to the first that wants it, whenever Guide Me has nothing to show there:
--- paused inside a dungeon, or not running. Register while loading, like tabs.
+-- A piece of the Mini Panel (Guide Me's small window). Whenever Guide Me has nothing to show there (paused
+-- inside a dungeon, or not running), every piece that wants it stacks in it, in the player's order, at one
+-- shared size. Full docs: API.md. spec:
+--   id, label (lowercase: "showing <label> instead"), addon (folder name)
+--   wants() whether it has something to show now. Tie it to where you are, not to mid-fight events: the
+--     layout only changes out of combat, so a piece that turns up in a fight waits for it to end
+--   build(holder) once; refresh(holder) on every refresh while it shows; title() the window's title (the
+--     first piece that gives one wins)
+--   kind "strip": a fixed `height` (12-120). "section": shares what's left, never under `minHeight` (24-300,
+--     default 60); the window grows to fit. Any other kind is a section (API.guideKinds lists what's built)
+--   order: where it goes by default, low first (default 500; ties by addon, then id). The player can move or hide it
+--   preview(holder) once: a sample for the arranger in Options. No secure frames in it
+--   settings(pane) once, when the player first selects the piece in the arranger: build its settings into
+--     pane (WP sets the width), then pane:SetHeight(h), again whenever its rows show or hide
+-- Without kind: the 0.3 contract, one section that sorts out its own gap under the title.
+-- Register while loading, like tabs.
+API.guideKinds = { strip = true, section = true }
+-- settings(pane) is supported
+API.guidePanelSettings = true
+-- API.SetGuidePanelSize is supported
+API.guidePanelResize = true
+
 ns.guidePanels = {}
 function API.RegisterGuidePanel(spec)
 	if type(spec) ~= "table" or type(spec.id) ~= "string" or type(spec.label) ~= "string"
@@ -75,21 +93,90 @@ function API.RegisterGuidePanel(spec)
 			error("WorthPreparing.API.RegisterGuidePanel: \"" .. spec.id .. "\" is already registered", 2)
 		end
 	end
+	local strip = spec.kind == "strip"
+	local function clamp(v, lo, hi, default)
+		return math.max(lo, math.min(hi, tonumber(v) or default))
+	end
 	ns.guidePanels[#ns.guidePanels + 1] = {
 		id = spec.id, label = spec.label, addon = spec.addon, wants = spec.wants,
 		build = spec.build, refresh = spec.refresh, title = spec.title,
+		kind = strip and "strip" or "section",
+		legacy = spec.kind == nil,
+		order = tonumber(spec.order) or 500,
+		height = strip and clamp(spec.height, 12, 120, 20) or nil,
+		minHeight = (not strip) and clamp(spec.minHeight, 24, 300, 60) or nil,
+		preview = type(spec.preview) == "function" and spec.preview or nil,
+		settings = type(spec.settings) == "function" and spec.settings or nil,
 	}
 	return true
 end
 
--- redraw Guide Me's small window soon (coalesced), for a panel whose content changed
+-- the player's switch for a piece (its first row in Options, Mini Panel)
+function API.GuidePanelShown(id)
+	return not (ns.MiniPanel.Off() or ns.MiniPanel.Hidden(id))
+end
+
+function API.SetGuidePanelShown(id, shown)
+	ns.MiniPanel.SetHidden(id, not shown)
+end
+
+-- a piece's size after registering, any time: { height = h } for a strip (12-120), { minHeight = h } for a
+-- section (24-300). false for an unknown id or the wrong field for its kind. Not saved: set it each session.
+-- The panel re-lays out like a show or hide (after combat, if in one)
+function API.SetGuidePanelSize(id, size)
+	return ns.MiniPanel.SetSize(id, size)
+end
+
+-- redraw the Mini Panel soon (coalesced), for a piece whose content changed
 function API.RefreshGuideWindow()
 	ns.RefreshAll()
 end
 
--- bring the small window back after it was closed (a panel that wants it, or Guide Me)
+-- bring the Mini Panel back after it was closed (pieces that want it, or Guide Me)
 function API.ShowGuideWindow()
 	ns.ShowGuideWindow()
+end
+
+-- Start over: every add-on tracking "this run" drops it together, for a reset nobody heard. fn() is what yours
+-- does; the same id again replaces it. Any time, not only while loading. The Mini Panel's button and
+-- /wprep startover run them all; API.StartOver is supported
+API.startOver = true
+ns.startOvers = {}
+function API.RegisterStartOver(id, fn)
+	if type(id) ~= "string" or type(fn) ~= "function" then
+		error("WorthPreparing.API.RegisterStartOver: needs id and a function", 2)
+	end
+	for _, entry in ipairs(ns.startOvers) do
+		if entry.id == id then
+			entry.fn = fn
+			return true
+		end
+	end
+	ns.startOvers[#ns.startOvers + 1] = { id = id, fn = fn }
+	ns.RefreshAll()
+	return true
+end
+
+-- each one in turn; one that errors shows it once and the rest still run. How many ran fine
+local startOverFailed = {}
+function API.StartOver()
+	local ran = 0
+	for _, entry in ipairs(ns.startOvers) do
+		local ok = xpcall(entry.fn, function(err)
+			if not startOverFailed[entry.id] then
+				startOverFailed[entry.id] = true
+				local handler = geterrorhandler and geterrorhandler()
+				if handler then
+					handler(err)
+				end
+			end
+		end)
+		if ok then
+			ran = ran + 1
+		end
+	end
+	ns.Debug.Log("api", "start over: " .. ran .. " of " .. #ns.startOvers)
+	return ran
 end
 
 -- the dungeons you're standing in: one name, or each wing for an instance with several (Scarlet Monastery); {} outside
@@ -216,6 +303,12 @@ end
 -- Worth Preparing's "Show messages in chat" option: add-ons check it before printing
 function API.ChatAllowed()
 	return ns.ChatAllowed()
+end
+
+-- Worth Preparing's "Show full character names" option (Options, Characters); false before settings load
+function API.ShowFullNames()
+	local ok, settings = pcall(ns.GetSettings)
+	return ok and type(settings) == "table" and settings.fullNames == true
 end
 
 function API.PlayerLevel()

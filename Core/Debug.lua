@@ -75,6 +75,12 @@ local function header(out)
 		plugins[#plugins + 1] = (tab.addon or tab.id) .. " " .. tostring(tab.version or "?") .. (tab.broken and " (errored)" or "")
 	end
 	line(out, "Add-on tabs: ", #plugins > 0 and table.concat(plugins, ", ") or "none")
+	local starts = {}
+	for _, entry in ipairs(ns.startOvers or {}) do
+		starts[#starts + 1] = entry.id
+	end
+	line(out, "Start over: ", #starts > 0 and table.concat(starts, ", ") or "nobody registered",
+		", Mini Panel pieces ", ns.MiniPanel.Off() and "turned off" or "on")
 end
 
 local function dungeonSection(out)
@@ -143,6 +149,11 @@ end
 
 local function guideSection(out)
 	section(out, "Guide")
+	if ns.MiniPanelState and #(ns.guidePanels or {}) > 0 then
+		local pieces, state = ns.MiniPanelState()
+		line(out, "Mini Panel pieces: ", pieces)
+		line(out, "Mini Panel: ", state, ns.GuideWindowState and (", " .. ns.GuideWindowState()) or "")
+	end
 	local active = ns.Guide.Active()
 	if not active then
 		line(out, "off", ns.Guide.Saved() and (" (saved for this character: " .. ns.Guide.Saved() .. ", resumes after login)") or "")

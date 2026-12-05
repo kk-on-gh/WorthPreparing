@@ -4,7 +4,8 @@ local HELP = {
 	"/wprep: open or close the window",
 	"/wprep check: where you stand for every dungeon at your level (or the one you're in)",
 	"/wprep check <dungeon>: one dungeon in detail, by name or short name (bfd, sfk, zf...)",
-	"/wprep guide: show the Guide Me window again",
+	"/wprep guide: show the Mini Panel again",
+	"/wprep startover: start this dungeon over, for add-ons that keep track of runs (the Mini Panel's arrow button)",
 	"/wprep options: open the options",
 	"/wprep minimap: show or hide the minimap icon",
 	"/wprep debug: a report to copy and send along with a bug report",
@@ -33,6 +34,8 @@ SlashCmdList.WORTHPREPARING = function(msg)
 		end
 	elseif cmd == "guide" then
 		ns.ShowGuideWindow()
+	elseif cmd == "startover" then
+		ns.AskStartOver()
 	elseif cmd == "options" or cmd == "config" then
 		ns.SelectOptionsTab()
 	elseif cmd == "debug" then

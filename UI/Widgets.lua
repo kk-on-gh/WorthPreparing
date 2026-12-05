@@ -138,6 +138,9 @@ local function hideSmallTooltip()
 	end
 end
 
+ns.ShowSmallTooltip = showSmallTooltip
+ns.HideSmallTooltip = hideSmallTooltip
+
 -- redraws an open tooltip, for text that changed while hovered
 function ns.RefreshTooltipFor(owner)
 	if smallTooltip and smallTooltip:IsShown() and smallTooltip.owner == owner then
@@ -432,13 +435,8 @@ function ns.CreateLabel(parent, text, template)
 	return fs
 end
 
-function ns.CreatePopupFrame(globalName, width, height, title, positionKey)
-	local popup = CreateFrame("Frame", globalName, UIParent, "BackdropTemplate")
-	tinsert(UISpecialFrames, globalName)
-	popup:SetSize(width, height)
-	popup:SetFrameStrata("DIALOG")
-	popup:SetToplevel(true)
-	popup:SetClampedToScreen(true)
+-- a popup's look (skin or dialog border, fill, close button, title) on any BackdropTemplate frame
+function ns.ApplyWindowChrome(popup, title)
 	local skinned = Skin.Window(popup)
 	if not skinned then
 		popup:SetBackdrop({
@@ -447,16 +445,6 @@ function ns.CreatePopupFrame(globalName, width, height, title, positionKey)
 			insets = { left = 8, right = 8, top = 8, bottom = 8 },
 		})
 		popup:SetBackdropBorderColor(0.85, 0.68, 0.3, 1)
-	end
-	if positionKey then
-		ns.MakePopupDraggable(popup, positionKey)
-		ns.RestorePopupPosition(popup, positionKey)
-	else
-		popup:SetPoint("CENTER")
-		ns.MakeMovable(popup)
-	end
-
-	if not skinned then
 		local fill = popup:CreateTexture(nil, "BACKGROUND", nil, -8)
 		fill:SetPoint("TOPLEFT", 8, -8)
 		fill:SetPoint("BOTTOMRIGHT", -8, 8)
@@ -473,7 +461,24 @@ function ns.CreatePopupFrame(globalName, width, height, title, positionKey)
 	popup.title:SetPoint("TOP", 0, -18)
 	popup.title:SetText(title)
 	Skin.Title(popup.title, popup)
+	return skinned
+end
 
+function ns.CreatePopupFrame(globalName, width, height, title, positionKey)
+	local popup = CreateFrame("Frame", globalName, UIParent, "BackdropTemplate")
+	tinsert(UISpecialFrames, globalName)
+	popup:SetSize(width, height)
+	popup:SetFrameStrata("DIALOG")
+	popup:SetToplevel(true)
+	popup:SetClampedToScreen(true)
+	ns.ApplyWindowChrome(popup, title)
+	if positionKey then
+		ns.MakePopupDraggable(popup, positionKey)
+		ns.RestorePopupPosition(popup, positionKey)
+	else
+		popup:SetPoint("CENTER")
+		ns.MakeMovable(popup)
+	end
 	popup:Hide()
 	return popup
 end

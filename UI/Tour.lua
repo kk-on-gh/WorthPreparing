@@ -6,7 +6,8 @@ local Skin = ns.Skin
 --   page? (an Options page: an add-on's id), onlyWith? (an add-on that must be loaded for this step), target? (ns.RegisterTourTarget
 --   name) or box? (Options section box title, scrolled to), side? ("below" | "above" | "left" |
 --   "right" | "center"), also? + alsoSide? (a second target with its own arrow and glow),
---   marks? (targets that get a faint box, no arrow), hook? (a STEP_HOOKS name below) }
+--   marks? (targets that get a faint box, no arrow), hook? (a STEP_HOOKS name below),
+--   when? (a function: the step shows only while it returns true) }
 -- no target, or a target that isn't visible, shows the box centered on the window.
 -- left/right flip to the other side when the screen edge is in the way
 ns.TOURS = {
@@ -28,12 +29,12 @@ ns.TOURS = {
 		{
 			tab = "dungeons", target = "dungeons.quests", side = "left",
 			title = "Its quests",
-			text = "Grouped by what's left to do: get before going in, turn in, picked up inside, in your log, after the run, not yet (level too low) and done.\n\nEach one says what's next, chains included. Hover for its objective and notes, click to open it in DungeonJournal, and Go puts a waypoint on it.",
+			text = "Grouped by what's left to do: get before going in, turn in, picked up inside, in your log, after the run, not yet (level too low) and done.\n\nEach one says what's next, chains included. Hover for its objective and notes, click to open it in your quest log (or DungeonJournal, for one you haven't picked up), and Go puts a waypoint on it.",
 		},
 		{
 			tab = "dungeons", target = "dungeons.guide", side = "below",
 			title = "Guide Me",
-			text = "Plans the whole trip: every quest you still need, each chain's later steps in order, then the dungeon's entrance. It pauses while you're inside, and after the run it takes you to the turn-ins and any chain steps that carry on outside.\n\nWith Shortest Path Forever or TomTom, it plots every stop and guides you along. A small window shows the next stop, and Skip leaves out one you don't want.",
+			text = "Plans the whole trip: every quest you still need, each chain's later steps in order, then the dungeon's entrance. It pauses while you're inside, and after the run it takes you to the turn-ins and any chain steps that carry on outside.\n\nWith Shortest Path Forever or TomTom, it plots every stop and guides you along. The Mini Panel, a small window, shows the next stop, and Skip leaves out one you don't want.",
 		},
 		{
 			tab = "dungeons", target = "dungeons.character", side = "right",
@@ -56,6 +57,23 @@ ns.TOURS = {
 			text = "Pick what the guide uses: Shortest Path Forever, TomTom, or the game's default map pin. Automatic picks the best one you have.",
 		},
 		{
+			tab = "options", box = "Mini Panel", side = "below", also = "options.startOver", alsoSide = "left",
+			when = function() return #ns.MiniPanel.Pieces() > 0 and #(ns.startOvers or {}) > 0 end,
+			title = "The Mini Panel",
+			text = "Inside a dungeon, while Guide Me waits outside, your add-ons stack their pieces in the Mini Panel. "
+				.. "This preview is how it'll look: drag pieces into the order you like, click one for its settings, "
+				.. "or turn them all off.\n\nThe arrow at its top left starts the run over for them all, for when a dungeon "
+				.. "was reset and they didn't notice.",
+		},
+		{
+			tab = "options", box = "Mini Panel", side = "below",
+			when = function() return #ns.MiniPanel.Pieces() > 0 and #(ns.startOvers or {}) == 0 end,
+			title = "The Mini Panel",
+			text = "Inside a dungeon, while Guide Me waits outside, your add-ons stack their pieces in the Mini Panel. "
+				.. "This preview is how it'll look: drag pieces into the order you like, click one for its settings, "
+				.. "or turn them all off.",
+		},
+		{
 			tab = "options", box = "General", side = "below",
 			title = "Make it yours",
 			text = "Themes (Default, Dark or EllesmereUI), a font, opacity, scale and more.",
@@ -72,6 +90,47 @@ ns.TOURS = {
 	},
 	-- "what's new" tours, one per version, started from that version's patch notes in About.
 	-- keep only the newest three, the About tab ignores older ones anyway
+	["v0.5"] = {
+		{
+			when = function() return #ns.MiniPanel.Pieces() > 0 end,
+			title = "What's new in 0.5",
+			text = "A quick look at reading quests in your quest log, the Mini Panel, and starting a dungeon over.",
+		},
+		{
+			when = function() return #ns.MiniPanel.Pieces() == 0 end,
+			title = "What's new in 0.5",
+			text = "A quick look at reading quests in your quest log, right from the Dungeons tab.",
+		},
+		{
+			tab = "dungeons", target = "dungeons.quests", side = "left", hook = "showcase",
+			title = "Read the whole quest",
+			text = "Click a quest you have in your log and your quest log opens on it, in front of this window: "
+				.. "the full description, objectives and rewards. One you haven't picked up still opens in the Dungeon Journal, "
+				.. "and Shift-click always does.\n\nThanks to /u/ThoughtShes18 on Reddit for the idea!",
+		},
+		{
+			tab = "options", box = "Mini Panel", side = "below",
+			when = function() return #ns.MiniPanel.Pieces() > 0 end,
+			title = "The Mini Panel",
+			text = "Guide Me's small window is now called the Mini Panel. Inside a dungeon, add-ons like Worth Preparing: Loot "
+				.. "stack their pieces in it.\n\nDrag them into the order you like here, click one for its settings, "
+				.. "or turn them all off with Disable the Mini Panel.",
+		},
+		{
+			tab = "options", box = "Mini Panel", side = "below", also = "options.startOver", alsoSide = "left",
+			when = function() return #(ns.startOvers or {}) > 0 and not ns.MiniPanel.Off() end,
+			title = "Start over",
+			text = "Inside a dungeon, the arrow at the top left of the Mini Panel starts the run over for every add-on that keeps track of it. "
+				.. "Use it when the dungeon was reset and they didn't notice.\n\nIt asks first, and waits out fights. "
+				.. "/wprep startover does the same.",
+		},
+		{
+			tab = "about", target = "about.addons", side = "right",
+			title = "That's all for 0.5",
+			text = "Add-ons for Worth Preparing lists what's made for it and whether you have each one.\n\n"
+				.. "Thanks for using Worth Preparing! Questions, ideas or bugs: my contact info is at the top right.",
+		},
+	},
 	["v0.4"] = {
 		{
 			title = "What's new in 0.4",
@@ -314,6 +373,11 @@ local function buildCallout()
 	boxProxy = CreateFrame("Frame", nil, UIParent)
 end
 
+-- Options boxes are keyed by page and title (UI/Options.lua CreateSectionBox)
+local function boxKey(step)
+	return (step.page or "wp") .. ":" .. step.box
+end
+
 -- boxes the tour opened, closed again when it moves on
 local expandedByTour = {}
 
@@ -523,7 +587,7 @@ local function placeUnsafe(step)
 
 	local target
 	if step.box then
-		target = boxTarget(step.box)
+		target = boxTarget(boxKey(step))
 	else
 		target = resolveTarget(step.target)
 	end
@@ -602,8 +666,8 @@ local function leaveStep(nextStep)
 		return
 	end
 	runHook(step, "onLeave")
-	if step.box and not (nextStep and nextStep.box == step.box) then
-		collapseBox(step.box)
+	if step.box and not (nextStep and nextStep.box and boxKey(nextStep) == boxKey(step)) then
+		collapseBox(boxKey(step))
 	end
 end
 
@@ -623,7 +687,7 @@ function ns.ShowTourStep(index)
 		ns.SelectOptionsSubTab(step.page)
 	end
 	if step.box then
-		expandBox(step.box)
+		expandBox(boxKey(step))
 	end
 	runHook(step, "onEnter")
 	-- tab switches, box rebuilds and filter reflow settle on the next frame; a box is
@@ -633,7 +697,7 @@ function ns.ShowTourStep(index)
 			return
 		end
 		if step.box then
-			scrollToBox(step.box)
+			scrollToBox(boxKey(step))
 			C_Timer.After(0, function()
 				if tour and stepIndex == index then
 					place(step)
@@ -670,7 +734,12 @@ local function compose(id)
 	local loaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
 	local kept = {}
 	for _, step in ipairs(steps) do
-		if not step.onlyWith or (loaded and loaded(step.onlyWith)) then
+		local wanted = true
+		if step.when then
+			local ok, yes = pcall(step.when)
+			wanted = ok and yes and true or false
+		end
+		if wanted and (not step.onlyWith or (loaded and loaded(step.onlyWith))) then
 			kept[#kept + 1] = step
 		end
 	end

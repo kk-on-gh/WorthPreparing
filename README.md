@@ -16,6 +16,8 @@ Drop the `WorthPreparing` folder into your `Interface/AddOns` directory, or inst
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
+Making an add-on that builds on Worth Preparing? See [API.md](API.md).
+
 ## License
 
 GPL-3.0. See [LICENSE](LICENSE).

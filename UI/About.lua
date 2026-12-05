@@ -3,8 +3,9 @@ local Skin = ns.Skin
 
 -- by block key ("wp:0.2.2", "loot:0.1"); each add-on's newest block starts open
 local expanded = {}
-local expandedInit = false
-local scroll, scrollChild
+-- by add-on: its newest block opened the first time it's shown
+local expandedInit = {}
+local scroll, scrollChild, notesLabel
 local pool = {}
 local used = 0
 local headerPool = {}
@@ -37,7 +38,7 @@ local function blocks()
 	local function add(entries, id, label, tourPrefix, updatedFrom)
 		for i, entry in ipairs(entries) do
 			list[#list + 1] = {
-				entry = entry, key = id .. ":" .. entry.version, label = label, own = i,
+				entry = entry, key = id .. ":" .. entry.version, label = label, own = i, owner = id,
 				tour = tourPrefix .. entry.version, from = updatedFrom, order = #list + 1,
 			}
 		end
@@ -58,6 +59,57 @@ local function blocks()
 		return a.order < b.order
 	end)
 	return list
+end
+
+-- Worth Preparing, then each add-on with patch notes: { id, name }
+local function owners()
+	local list = { { id = "wp", name = "Worth Preparing" } }
+	for _, spec in ipairs(ns.pluginChangelogs or {}) do
+		list[#list + 1] = { id = spec.id, name = spec.label }
+	end
+	return list
+end
+
+local function seenKey(tour)
+	return tour:match("^v(.+)$") or tour
+end
+
+-- something new to you: a version newer than you had before updating, or a tour you haven't seen
+local FEATURE_TOUR_VERSIONS = 3
+local viewed = {} -- add-ons whose notes you've had open this session
+local function hasNews(id)
+	for _, block in ipairs(blocks()) do
+		if block.owner == id then
+			if not viewed[id] and block.from and isNewerVersion(block.entry.version, block.from) then
+				return true
+			end
+			if block.own <= FEATURE_TOUR_VERSIONS and ns.TOURS and ns.TOURS[block.tour]
+				and not ns.WasFeatureTourSeen(seenKey(block.tour)) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- whose notes show: the newest add-on with news, else what you picked, else Worth Preparing
+local selected
+local function pickSelected()
+	for _, block in ipairs(blocks()) do
+		if hasNews(block.owner) then
+			selected = block.owner
+			return
+		end
+	end
+	local known = false
+	for _, owner in ipairs(owners()) do
+		if owner.id == selected then
+			known = true
+		end
+	end
+	if not known then
+		selected = "wp"
+	end
 end
 
 local function expandMissedVersions()
@@ -84,9 +136,9 @@ local function getString(template)
 	return fs
 end
 
--- a "what's new" tour (ns.TOURS["v<version>"]) gets a button in its section, for the
--- newest three versions only: older tours point at UI that may have moved since
-local FEATURE_TOUR_VERSIONS = 3
+-- a "what's new" tour (ns.TOURS["v<version>"]) gets a button in the row above the notes, for the selected
+-- add-on's newest three versions only: older tours point at UI that may have moved since
+local tourRow, tourRowLabel
 local tourButtons = {}
 -- glows from first sight until hovered
 local glowing = {}
@@ -117,14 +169,14 @@ end
 
 -- tour: its id ("v0.2", "loot:v0.1"), name: what the button says it's about ("0.2", "Loot 0.1").
 -- Worth Preparing's own keep their old seen-keys (the bare version)
-local function getTourButton(tour, name)
-	local seenKey = tour:match("^v(.+)$") or tour
+local function getTourButton(tour, name, visible)
+	local key = seenKey(tour)
 	local button = tourButtons[tour]
 	if not button then
-		button = CreateFrame("Button", nil, scrollChild, "UIPanelButtonTemplate")
-		button:SetText("Tour what's new in " .. name)
+		button = CreateFrame("Button", nil, tourRow, "UIPanelButtonTemplate")
+		button:SetText(name)
 		local fs = button:GetFontString()
-		button:SetSize(math.max(170, (fs and tonumber(fs:GetStringWidth()) or 150) + 30), 20)
+		button:SetSize(math.max(56, (fs and tonumber(fs:GetStringWidth()) or 40) + 26), 20)
 		button:SetScript("OnClick", function() ns.StartTour(tour) end)
 		Skin.Button(button)
 		button:HookScript("OnEnter", function(self)
@@ -135,9 +187,12 @@ local function getTourButton(tour, name)
 		end)
 		tourButtons[tour] = button
 	end
-	if not ns.WasFeatureTourSeen(seenKey) then
-		ns.MarkFeatureTourSeen(seenKey)
+	-- seen once you could actually see it, not when the tab was laid out out of sight
+	if not ns.WasFeatureTourSeen(key) then
 		glowing[tour] = true
+		if visible then
+			ns.MarkFeatureTourSeen(key)
+		end
 	end
 	if glowing[tour] and not button.glow then
 		button.glow = addGlow(button)
@@ -169,7 +224,81 @@ local function getHeader()
 	return header
 end
 
-local function layout()
+-- the add-on picker over the notes: a glow on one with something new to you
+local selectorButtons = {}
+local reselect = true
+local layout
+
+-- news only comes with a login, so the first time the tab is on screen picks; after that it stays on yours.
+-- Out of sight it only needs a placeholder
+local function pickSelectedOnce(visible)
+	if visible and reselect then
+		reselect = false
+		pickSelected()
+	elseif not selected then
+		pickSelected()
+	end
+end
+
+local function updateSelector()
+	for _, owner in ipairs(owners()) do
+		local button = selectorButtons[owner.id]
+		if button then
+			local on = owner.id == selected
+			button:SetText(on and ns.ColorText(owner.name, { Skin.AccentColor() }) or owner.name)
+			local news = not on and hasNews(owner.id)
+			if news and not button.glow then
+				button.glow = addGlow(button)
+			end
+			if button.glow then
+				button.glow:SetShown(news)
+			end
+		end
+	end
+end
+
+local function buildSelector(parent)
+	local list = owners()
+	if #list < 2 then
+		return
+	end
+	local prev
+	for _, owner in ipairs(list) do
+		local id = owner.id
+		local button = ns.CreateButton(parent, owner.name, 80, 20, function()
+			selected = id
+			scroll:SetVerticalScroll(0)
+			layout()
+		end, "Patch notes for " .. (id == "wp" and owner.name or ("Worth Preparing: " .. owner.name)) .. ".")
+		local fs = button:GetFontString()
+		button:SetWidth(math.max(60, (fs and tonumber(fs:GetStringWidth()) or 50) + 24))
+		button:SetPoint("LEFT", prev or notesLabel, "RIGHT", prev and 6 or 14, 0)
+		selectorButtons[id] = button
+		prev = button
+	end
+end
+
+-- the selected add-on's tours, newest first, in the row over the notes; no row without one
+local tourRowShown
+local function layoutTours(list, visible)
+	local prev
+	for _, block in ipairs(list) do
+		if block.own <= FEATURE_TOUR_VERSIONS and ns.TOURS and ns.TOURS[block.tour] then
+			local button = getTourButton(block.tour, block.entry.version, visible)
+			button:SetPoint("LEFT", prev or tourRowLabel, "RIGHT", prev and 6 or 8, 0)
+			prev = button
+		end
+	end
+	local shown = prev ~= nil
+	tourRow:SetShown(shown)
+	if shown ~= tourRowShown then
+		tourRowShown = shown
+		local top = shown and tourRow or notesLabel
+		scroll:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, -6)
+	end
+end
+
+function layout()
 	used, headersUsed = 0, 0
 	for _, button in pairs(tourButtons) do
 		button:Hide()
@@ -178,22 +307,34 @@ local function layout()
 	scrollChild:SetWidth(width)
 	local y = -4
 
-	local list = blocks()
-	if not expandedInit and list[1] then
+	local visible = scroll:IsVisible()
+	pickSelectedOnce(visible)
+	if visible then
+		viewed[selected] = true
+	end
+	local list = {}
+	for _, block in ipairs(blocks()) do
+		if block.owner == selected then
+			list[#list + 1] = block
+		end
+	end
+	layoutTours(list, visible)
+	if not expandedInit[selected] and list[1] then
 		for _, block in ipairs(list) do
 			if block.own == 1 then
 				expanded[block.key] = true
 			end
 		end
-		expandedInit = true
+		expandedInit[selected] = true
 	end
+	updateSelector()
 	for _, block in ipairs(list) do
 		local entry, key = block.entry, block.key
 		local header = getHeader()
 		header:SetPoint("TOPLEFT", 0, y)
 		header:SetPoint("RIGHT", scrollChild, "RIGHT", -4, 0)
 		local tag = entry.shipped and "" or (entry.beta and ("  |cffffb84d(beta " .. entry.beta .. ")|r") or "  |cffff6060(unreleased)|r")
-		header.text:SetText((expanded[key] and "[-] " or "[+] ") .. block.label .. "v" .. entry.version
+		header.text:SetText((expanded[key] and "[-] " or "[+] ") .. "v" .. entry.version
 			.. ((entry.date or "") ~= "" and (" - " .. entry.date) or "") .. tag)
 		header:SetScript("OnClick", function()
 			expanded[key] = not expanded[key]
@@ -202,11 +343,6 @@ local function layout()
 		y = y - 22
 
 		if expanded[key] then
-			if block.own <= FEATURE_TOUR_VERSIONS and ns.TOURS and ns.TOURS[block.tour] then
-				local button = getTourButton(block.tour, block.label .. entry.version)
-				button:SetPoint("TOPLEFT", 16, y - 2)
-				y = y - 30
-			end
 			for _, paragraph in ipairs(entry.intro or {}) do
 				local fs = getString("GameFontHighlightSmall")
 				fs:SetPoint("TOPLEFT", 16, y)
@@ -252,13 +388,19 @@ local function sectionLabel(parent, text, size)
 	return label
 end
 
--- released add-ons built on Worth Preparing, listed whether installed or not
+-- add-ons built on Worth Preparing, listed whether installed or not; soon: not out yet, no link
 local COMPANIONS = {
 	{
 		addon = "WorthPreparing_Loot",
 		name = "Worth Preparing: Loot",
 		text = "What every dungeon's bosses, rares, trash and quests give, a wishlist, and the next boss's loot inside.",
 		url = "https://www.curseforge.com/wow/addons/worth-preparing-loot",
+	},
+	{
+		addon = "WorthPreparing_Runs",
+		name = "Worth Preparing: Runs",
+		text = "A timeline of each dungeon run in a Runs tab, with XP, gold, kills and your group's damage and healing, and live run stats in the Mini Panel.",
+		soon = true,
 	},
 }
 
@@ -351,6 +493,7 @@ local function buildCompanions(parent, anchor, size)
 	end
 	local label = sectionLabel(parent, "Add-ons for Worth Preparing", size)
 	label:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -14)
+	ns.RegisterTourTarget("about.addons", label)
 	local prev = label
 	for i, c in ipairs(list) do
 		local row = CreateFrame("Frame", nil, parent)
@@ -360,6 +503,9 @@ local function buildCompanions(parent, anchor, size)
 		name:SetPoint("LEFT", 0, 0)
 		name:SetText(c.name)
 		local installed, status = companionStatus(c.addon)
+		if not installed and c.soon then
+			status = "Coming soon"
+		end
 		local text = Skin.Text(row, "ARTWORK", installed and "GameFontHighlightSmall" or "GameFontDisableSmall")
 		text:SetPoint("LEFT", name, "RIGHT", 10, 0)
 		local width = math.ceil(name:GetStringWidth()) + 10
@@ -449,6 +595,16 @@ function ns.BuildAboutPanel(parent)
 
 	local patchNotesLabel = sectionLabel(header, "Patch Notes", titleSize - 2)
 	patchNotesLabel:SetPoint("TOPLEFT", companions, "BOTTOMLEFT", 0, -14)
+	notesLabel = patchNotesLabel
+	buildSelector(header)
+
+	tourRow = CreateFrame("Frame", nil, parent)
+	tourRow:SetPoint("TOPLEFT", patchNotesLabel, "BOTTOMLEFT", 0, -8)
+	tourRow:SetPoint("RIGHT", parent, "RIGHT", -PAD, 0)
+	tourRow:SetHeight(22)
+	tourRowLabel = Skin.Text(tourRow, "ARTWORK", "GameFontHighlightSmall")
+	tourRowLabel:SetPoint("LEFT", 0, 0)
+	tourRowLabel:SetText("Tour what's new in")
 
 	-- values are read-only edit boxes so they can be selected and copied
 	local contactHeading = Skin.Text(header, "ARTWORK", "GameFontNormalSmall")
@@ -476,6 +632,7 @@ function ns.BuildAboutPanel(parent)
 	Skin.ScrollBar(scroll)
 	scroll:SetPoint("TOPLEFT", patchNotesLabel, "BOTTOMLEFT", 0, -6)
 	scroll:SetPoint("BOTTOMRIGHT", -(PAD + 22), PAD)
+	tourRowShown = false
 
 	scrollChild = CreateFrame("Frame", nil, scroll)
 	scrollChild:SetSize(600, 1)

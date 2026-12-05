@@ -23,6 +23,7 @@ ns.Defaults = {
 		showDone = true,
 		announceOnEnter = true,
 		guideWindow = true,
+		miniPanelOff = false,
 		waypoints = "auto",
 		showArt = true,
 		chatMessages = true,

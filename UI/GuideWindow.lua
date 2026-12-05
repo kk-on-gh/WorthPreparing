@@ -1,33 +1,43 @@
 local ns = WorthPreparing
 
--- A small window that stays up while Guide Me runs: the next stop, where, and how far.
+-- The Mini Panel: a small window that stays up while Guide Me runs: the next stop, where, and how far.
 -- The X hides it for the rest of that trip; /wprep guide brings it back.
--- When Guide Me has nothing to show (paused inside a dungeon, or not running), an add-on's panel
--- (UI/API.lua RegisterGuidePanel) can borrow it, at its own saved size.
+-- When Guide Me has nothing to show (paused inside a dungeon, or not running), add-ons' pieces
+-- (UI/API.lua RegisterGuidePanel) stack in it instead, in the player's order (UI/MiniPanel.lua), at one shared size.
 local frame
 local dismissed -- the dungeon whose trip you closed it for
 local panelDismissed -- the instance you closed a borrowed window in
 local holders = {}
 local MIN_W, MIN_H, MAX_W, MAX_H = 290, 110, 700, 400
 local PANEL_MAX_H = 600
+local MP = ns.MiniPanel
+local TOP = MP.TOP
 
--- owner nil: Guide Me's own size; else that panel's
-local function savedSize(owner)
+-- lent: the pieces' shared size, else Guide Me's own
+local function savedSize(lent)
 	local settings = ns.GetSettings()
-	if owner then
-		local size = settings.guideWindowSizes and settings.guideWindowSizes[owner]
+	if lent then
+		local size = settings.miniPanelSize
+		if type(size) ~= "table" then
+			-- 0.4 kept one per add-on
+			local sizes = type(settings.guideWindowSizes) == "table" and settings.guideWindowSizes
+			size = sizes and (sizes.loot or select(2, next(sizes)))
+		end
 		return math.max(MIN_W, size and size.w or 320), math.max(MIN_H, size and size.h or 210)
 	end
 	local size = settings.guideWindowSize
 	return math.max(MIN_W, size and size.w or 300), size and size.h or 128
 end
 
-local function saveSize(owner, w, h)
+function ns.MiniPanelSize()
+	return savedSize(true)
+end
+
+local function saveSize(lent, w, h)
 	local settings = ns.GetSettings()
 	local size = { w = math.floor(w + 0.5), h = math.floor(h + 0.5) }
-	if owner then
-		settings.guideWindowSizes = settings.guideWindowSizes or {}
-		settings.guideWindowSizes[owner] = size
+	if lent then
+		settings.miniPanelSize = size
 	else
 		settings.guideWindowSize = size
 	end
@@ -65,7 +75,70 @@ local function setSize(w, h)
 	end
 end
 
+StaticPopupDialogs["WPREP_START_OVER"] = {
+	text = "Start this dungeon over?\n\nAdd-ons that keep track of this run, like Worth Preparing: Loot, begin a new one. "
+		.. "Use it when the dungeon was reset and they didn't notice.",
+	button1 = "Start over",
+	button2 = "Cancel",
+	OnAccept = function()
+		if ns.API.StartOver() > 0 then
+			ns.Print("Started this dungeon over.")
+		end
+	end,
+	timeout = 0,
+	whileDead = true,
+	hideOnEscape = true,
+	preferredIndex = 3,
+}
+
+-- the button and /wprep startover: asks first, a misclick would split a run in two
+function ns.AskStartOver()
+	if #(ns.startOvers or {}) == 0 then
+		ns.Print("None of your add-ons keeps track of runs, so there's nothing to start over.")
+		return
+	end
+	if inCombat() then
+		ns.Print("Not during a fight. Try again once it's over.")
+		return
+	end
+	StaticPopup_Show("WPREP_START_OVER")
+end
+
+-- top left: only inside a dungeon, with an add-on to tell; greyed out mid-fight, never shown or hidden then
+local combatWatch
+local function startOverEnabled(on)
+	frame.startOver:SetEnabled(on)
+	frame.startOver.arrow:SetDesaturated(not on or frame.startOver.arrow.plain)
+	frame.startOver.arrow:SetAlpha(on and 1 or 0.5)
+end
+
+local function updateStartOver()
+	if inCombat() then
+		afterCombat()
+		return
+	end
+	local want = #(ns.startOvers or {}) > 0 and #(ns.Journal.DungeonsForInstance()) > 0
+	frame.startOver:SetShown(want)
+	startOverEnabled(true)
+	if not combatWatch then
+		combatWatch = CreateFrame("Frame")
+		combatWatch:SetScript("OnEvent", function(_, event)
+			if frame then
+				startOverEnabled(event == "PLAYER_REGEN_ENABLED")
+			end
+		end)
+	end
+	if want then
+		combatWatch:RegisterEvent("PLAYER_REGEN_DISABLED")
+		combatWatch:RegisterEvent("PLAYER_REGEN_ENABLED")
+	else
+		combatWatch:UnregisterEvent("PLAYER_REGEN_DISABLED")
+		combatWatch:UnregisterEvent("PLAYER_REGEN_ENABLED")
+	end
+end
+
 local function showFrame()
+	updateStartOver()
 	if frame:IsShown() then
 		return
 	end
@@ -92,16 +165,64 @@ local function guarded(panel, fn, ...)
 	return result
 end
 
--- the panel that gets the window now, if Guide Me has nothing to show
-local function lender()
-	if ns.Guide.Active() and not ns.Guide.Paused() then
+-- the pieces that get the window now, in order, if Guide Me has nothing to show
+local function lenders()
+	if MP.Off() or (ns.Guide.Active() and not ns.Guide.Paused()) then
 		return nil
 	end
-	for _, panel in ipairs(ns.guidePanels or {}) do
-		if not panel.broken and guarded(panel, panel.wants) then
-			return panel
+	local out
+	for _, piece in ipairs(MP.Pieces()) do
+		if not piece.broken and not MP.Hidden(piece.id) and guarded(piece, piece.wants) then
+			out = out or {}
+			out[#out + 1] = piece
 		end
 	end
+	return out
+end
+
+local function chromeH()
+	return TOP + (frame.guiding and MP.NOTE_BOTTOM or MP.BOTTOM)
+end
+
+-- the least the lent window can be, and whether a section takes what's left (strips alone fit exactly)
+local function lentNeeds()
+	local _, _, needed, flexes = MP.Layout(frame.pieces)
+	return needed + chromeH(), flexes
+end
+
+local function lentHeight(want)
+	local need, flexes = lentNeeds()
+	return flexes and math.max(want, need) or need
+end
+
+-- each piece's holder down the window, with a line between; a holder may be protected, so never mid-fight
+local function layoutPieces()
+	if not frame or not frame.pieces or frame.isFolded then
+		return
+	end
+	if inCombat() then
+		afterCombat()
+		return
+	end
+	local spots, dividers = MP.Layout(frame.pieces, frame:GetHeight() - chromeH())
+	local showing = {}
+	for i, piece in ipairs(frame.pieces) do
+		local holder, spot = holders[piece.id], spots[i]
+		if holder then
+			showing[holder] = true
+			if holder.spotTop ~= spot.top or holder.spotH ~= spot.height then
+				holder:ClearAllPoints()
+				holder:SetPoint("TOPLEFT", 10, -(TOP + spot.top))
+				holder:SetPoint("TOPRIGHT", -10, -(TOP + spot.top))
+				holder:SetHeight(math.max(1, spot.height))
+				holder.spotTop, holder.spotH = spot.top, spot.height
+			end
+		end
+	end
+	for _, holder in pairs(holders) do
+		holder:SetShown(showing[holder] == true)
+	end
+	MP.PlaceDividers(frame, frame.lineHost, frame.lines, dividers)
 end
 
 -- the height the text needs at the window's current width (wrapping included)
@@ -128,10 +249,19 @@ local function createGrip()
 		x, y = x / scale, y / scale
 		frame:SetWidth(math.max(MIN_W, math.min(MAX_W, startW + (x - startX))))
 		-- the new width rewraps the text first, then the height can't go under it
-		grip.wantH = math.max(MIN_H, math.min(frame.owner and PANEL_MAX_H or MAX_H, startH - (y - startY)))
-		frame:SetHeight(frame.owner and grip.wantH or math.max(grip.wantH, contentHeight()))
+		grip.wantH = math.max(MIN_H, math.min(frame.pieces and PANEL_MAX_H or MAX_H, startH - (y - startY)))
+		if frame.pieces then
+			frame:SetHeight(lentHeight(grip.wantH))
+			layoutPieces()
+		else
+			frame:SetHeight(math.max(grip.wantH, contentHeight()))
+		end
 	end
 	grip:SetScript("OnMouseDown", function(self)
+		if inCombat() and frame:IsProtected() then
+			return
+		end
+		grip.dragging = true
 		local left, top = frame:GetLeft(), frame:GetTop()
 		frame:ClearAllPoints()
 		frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
@@ -142,10 +272,14 @@ local function createGrip()
 		self:SetScript("OnUpdate", onResize)
 	end)
 	grip:SetScript("OnMouseUp", function(self)
+		if not grip.dragging then
+			return
+		end
+		grip.dragging = nil
 		self:SetScript("OnUpdate", nil)
 		-- the height you dragged to, not what the text stretched it to
 		local w, h = frame:GetWidth(), grip.wantH or frame:GetHeight()
-		saveSize(frame.owner, w, h)
+		saveSize(frame.pieces ~= nil, w, h)
 		ns.SavePopupPosition(frame, "guideWindow")
 		ns.RefreshGuideWindow()
 	end)
@@ -290,6 +424,23 @@ local function build()
 		"Tuck it away: just the title bar stays. Click again to bring it back.")
 	frame.minimize:SetPoint("RIGHT", frame.close, "LEFT", -4, 0)
 
+	frame.startOver = ns.CreateButton(frame, "", 20, 18, function() ns.AskStartOver() end,
+		"Start this dungeon over\n\nUse it when the dungeon was reset and your add-ons didn't notice.")
+	frame.startOver:SetPoint("TOP", frame.minimize, "TOP")
+	frame.startOver:SetPoint("LEFT", frame, "LEFT", 10, 0)
+	frame.startOver.arrow = frame.startOver:CreateTexture(nil, "OVERLAY")
+	frame.startOver.arrow:SetTexture("Interface\\Buttons\\UI-RefreshButton")
+	frame.startOver.arrow:SetSize(12, 12)
+	frame.startOver.arrow:SetPoint("CENTER")
+	-- Blizzard's gold arrow: grey under Dark and EllesmereUI, like their other title buttons
+	frame.startOver.arrow.plain = ns.Skin.Theme() ~= "default"
+	frame.startOver.arrow:SetDesaturated(frame.startOver.arrow.plain)
+	frame.startOver:Hide()
+
+	frame.lineHost = CreateFrame("Frame", nil, frame)
+	frame.lineHost:SetAllPoints()
+	frame.lines = {}
+
 	-- "Guide Me is paused in here, showing loot instead"
 	frame.note = ns.CreateLabel(frame, "", "GameFontDisableSmall")
 	frame.note:SetPoint("BOTTOMLEFT", 12, 8)
@@ -336,6 +487,10 @@ local function hide()
 		frame:Hide()
 		frame.hiding = false
 	end
+	if combatWatch then
+		combatWatch:UnregisterEvent("PLAYER_REGEN_DISABLED")
+		combatWatch:UnregisterEvent("PLAYER_REGEN_ENABLED")
+	end
 end
 
 local GUIDE_PARTS = { "progress", "iconHolder", "next", "where", "travel", "map", "open", "stop", "skip", "undo" }
@@ -367,10 +522,13 @@ local function fold()
 		for _, holder in pairs(holders) do
 			holder:Hide()
 		end
+		for _, line in ipairs(frame.lines) do
+			line:Hide()
+		end
 	end
 	frame.minimize:SetText("+")
 	frame.isFolded = true
-	setSize(frame:GetWidth() or (savedSize(frame.owner)), FOLDED_H)
+	setSize(frame:GetWidth() or (savedSize(frame.pieces ~= nil)), FOLDED_H)
 end
 
 local function unfold()
@@ -379,56 +537,85 @@ local function unfold()
 	frame.isFolded = false
 end
 
-local function showPanel(panel, guiding)
+-- "loot", "loot and run times", "loot, run times and notes"
+local function joinLabels(pieces)
+	local labels = {}
+	for i, piece in ipairs(pieces) do
+		labels[i] = piece.label
+	end
+	if #labels < 2 then
+		return labels[1] or ""
+	end
+	return table.concat(labels, ", ", 1, #labels - 1) .. " and " .. labels[#labels]
+end
+
+-- the first piece's title that gives one, else its name
+local function lentTitle(pieces)
+	for _, piece in ipairs(pieces) do
+		local title = piece.title and guarded(piece, piece.title)
+		if type(title) == "string" and title ~= "" then
+			return title
+		end
+	end
+	return MP.NameOf(pieces[1])
+end
+
+-- false when every piece failed to build: Guide Me keeps the window
+local function showPieces(pieces, guiding)
 	if not frame then
 		build()
 	end
-	local switching = frame.owner ~= panel.id
-	frame.owner = panel.id
+	for _, piece in ipairs(pieces) do
+		if not holders[piece.id] then
+			local holder = CreateFrame("Frame", nil, frame)
+			holder:SetPoint("TOPLEFT", 10, -TOP)
+			holder:SetPoint("BOTTOMRIGHT", -10, MP.BOTTOM)
+			holders[piece.id] = holder
+			guarded(piece, piece.build, holder)
+		end
+	end
+	local built = {}
+	for _, piece in ipairs(pieces) do
+		if not piece.broken then
+			built[#built + 1] = piece
+		end
+	end
+	if #built == 0 then
+		return false
+	end
+	pieces = built
+	local entering = frame.pieces == nil
+	frame.pieces = pieces
+	frame.owner = pieces[1].id
+	frame.guiding = guiding
 	showGuideParts(false)
 	local wasFolded = frame.isFolded
+	frame.title:SetText(lentTitle(pieces))
 	if folded() then
-		frame.owner = panel.id
-		local title = panel.title and guarded(panel, panel.title)
-		frame.title:SetText(type(title) == "string" and title or panel.label)
 		fold()
 		showFrame()
-		return
+		return true
 	elseif wasFolded then
 		unfold()
 	end
-	local holder = holders[panel.id]
-	if not holder then
-		holder = CreateFrame("Frame", nil, frame)
-		holder:SetPoint("TOPLEFT", 10, -34)
-		holder:SetPoint("BOTTOMRIGHT", -10, 8)
-		holders[panel.id] = holder
-		guarded(panel, panel.build, holder)
-	end
-	-- a panel may hold secure buttons: nothing of it moves or toggles mid-fight
-	if not inCombat() then
-		for id, other in pairs(holders) do
-			other:SetShown(id == panel.id)
-		end
-		local bottom = guiding and 22 or 8
-		if holder.bottom ~= bottom then
-			holder:SetPoint("BOTTOMRIGHT", -10, bottom)
-			holder.bottom = bottom
-		end
-	else
-		afterCombat()
-	end
 	frame.note:SetShown(guiding)
-	frame.note:SetText(guiding and ("Guide Me is paused in here, showing " .. panel.label .. " instead.") or "")
-	local title = panel.title and guarded(panel, panel.title)
-	frame.title:SetText(type(title) == "string" and title or panel.label)
-	if panel.refresh then
-		guarded(panel, panel.refresh, holder)
+	frame.note:SetText(guiding and ("Guide Me is paused in here, showing " .. joinLabels(pieces) .. " instead.") or "")
+	for _, piece in ipairs(pieces) do
+		if piece.refresh and not piece.broken then
+			guarded(piece, piece.refresh, holders[piece.id])
+		end
 	end
-	if switching or wasFolded or not frame:IsShown() then
-		setSize(savedSize(panel.id))
+	-- your size, taller if the pieces need it; mid-drag the grip has it
+	if not frame.grip.dragging then
+		local w, h = savedSize(true)
+		if not (entering or wasFolded or not frame:IsShown()) then
+			w = frame:GetWidth() or w
+		end
+		setSize(w, lentHeight(h))
 	end
+	layoutPieces()
 	showFrame()
+	return true
 end
 
 -- scaling moves the window, so it waits out combat like a resize
@@ -472,25 +659,31 @@ function ns.RefreshGuideWindow()
 	if panelDismissed and panelDismissed ~= place then
 		panelDismissed = nil
 	end
-	local panel = lender()
-	if panel and panelDismissed == nil then
-		showPanel(panel, active ~= nil)
+	local pieces = lenders()
+	if pieces and panelDismissed == nil and showPieces(pieces, active ~= nil) then
 		return
 	end
-	if frame and frame.owner then
+	if frame and frame.pieces then
 		-- handing the window back to Guide Me, or nothing to show
-		frame.owner = nil
+		frame.owner, frame.pieces, frame.guiding = nil, nil, nil
 		if inCombat() then
 			afterCombat()
-		else
-			for _, holder in pairs(holders) do
-				holder:Hide()
-			end
 		end
 		frame.note:Hide()
 		showGuideParts(true)
 		if active then
 			setSize(savedSize())
+		end
+	end
+	-- a hand-back mid-fight left them up
+	if frame and not inCombat() then
+		for _, holder in pairs(holders) do
+			if holder:IsShown() then
+				holder:Hide()
+			end
+		end
+		for _, line in ipairs(frame.lines) do
+			line:Hide()
 		end
 	end
 	if not active then
@@ -581,6 +774,25 @@ function ns.GuideWindowState()
 		tostring(frame and frame.owner), tostring(panelDismissed), tostring(ns.GetSettings().guideWindowMinimized))
 end
 
+-- for /wprep debug: every piece in order, then what's showing and the size
+function ns.MiniPanelState()
+	local out = {}
+	local showing = {}
+	for _, piece in ipairs(frame and frame.pieces or {}) do
+		showing[piece.id] = true
+	end
+	for i, piece in ipairs(MP.Pieces()) do
+		local holder = holders[piece.id]
+		out[i] = string.format("%s (%s, %s, order %s, %s%s%s%s)", piece.id, tostring(piece.addon), piece.legacy and "old-style" or piece.kind,
+			tostring(piece.order), piece.kind == "strip" and ("height " .. piece.height) or ("min " .. piece.minHeight),
+			MP.Hidden(piece.id) and ", hidden" or "", piece.broken and ", broken" or "",
+			showing[piece.id] and (", showing at " .. math.floor((holder and holder:GetHeight() or 0) + 0.5)) or "")
+	end
+	local w, h = savedSize(true)
+	return table.concat(out, "; "), string.format("saved size %dx%d, player's order %s", w, h,
+		tostring(type(ns.GetSettings().miniPanel) == "table" and ns.GetSettings().miniPanel.order ~= nil))
+end
+
 -- closed while a guide runs: the main window offers it back
 function ns.GuideWindowClosed()
 	return ns.Guide.Active() ~= nil and not (frame and frame:IsShown())
@@ -590,7 +802,7 @@ end
 function ns.ShowGuideWindow()
 	panelDismissed = nil
 	if not ns.Guide.Active() then
-		if lender() then
+		if lenders() then
 			ns.RefreshGuideWindow()
 			return
 		end

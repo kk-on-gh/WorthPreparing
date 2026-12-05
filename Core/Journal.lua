@@ -223,19 +223,30 @@ function J.InLog(id)
 	return logIndex(id)
 end
 
+-- in your log with nothing to tick off ("take the shard to Ratchet"): the game never calls these complete
+local function nothingToDo(id)
+	if not (C_QuestLog and C_QuestLog.GetQuestObjectives) or not logIndex(id) then
+		return false
+	end
+	local ok, list = pcall(C_QuestLog.GetQuestObjectives, id)
+	return ok and type(list) == "table" and #list == 0
+end
+
 function J.Finished(id)
 	if ctx then
 		return ctx.log[id] == true
 	end
 	local done, found = call("IsQuestFinished", id)
-	if found then
-		return done == true
+	if found and done == true then
+		return true
 	end
-	if C_QuestLog and C_QuestLog.IsComplete and logIndex(id) then
+	if not found and C_QuestLog and C_QuestLog.IsComplete and logIndex(id) then
 		local ok, value = pcall(C_QuestLog.IsComplete, id)
-		return ok and value == true
+		if ok and value == true then
+			return true
+		end
 	end
-	return false
+	return nothingToDo(id)
 end
 
 -- a chain step that's one of several alternatives: the last of them (else i itself)
@@ -829,6 +840,25 @@ function J.EntranceSpot(dungeon)
 	return spot(dungeon.page.entrance, "entrance")
 end
 
+-- what's left of a quest in your log happens away from the dungeon: the game marks it on the entrance's
+-- zone map, well clear of the entrance ("speak with someone in Ratchet"). Only that map: inside, the
+-- dungeon's own map would mark work that is in there
+function J.WorkOutside(questID, dungeonName)
+	local dungeon = J.Find(dungeonName)
+	local door = dungeon and J.EntranceSpot(dungeon)
+	if not (door and C_QuestLog and C_QuestLog.GetQuestsOnMap) then
+		return false
+	end
+	local ok, list = pcall(C_QuestLog.GetQuestsOnMap, door.mapID)
+	for _, entry in ipairs(ok and type(list) == "table" and list or {}) do
+		if entry.questID == questID and entry.x and entry.y then
+			local dx, dy = entry.x - door.x, entry.y - door.y
+			return dx * dx + dy * dy > 0.05 * 0.05, { mapID = door.mapID, x = entry.x, y = entry.y, kind = "objective" }
+		end
+	end
+	return false
+end
+
 -- can this quest be shared at all (FDJ's audited list, else the game's own answer)
 function J.IsShareable(id)
 	local ok, found = call("IsQuestShareable", id)
@@ -854,6 +884,43 @@ function J.ShareQuest(id)
 	if QuestLogPushQuest then
 		pcall(QuestLogPushQuest)
 	end
+end
+
+function J.HasQuestLog()
+	return type(QuestMapFrame_OpenToQuestDetails) == "function"
+end
+
+-- the game's own quest log on a quest in your log; opening the map mid-fight can taint it, so after the fight
+local waitingQuest, combatWatch
+function J.OpenInQuestLog(questID)
+	if not (questID and logIndex(questID) and J.HasQuestLog()) then
+		return false
+	end
+	if InCombatLockdown and InCombatLockdown() then
+		if not combatWatch then
+			combatWatch = CreateFrame("Frame")
+			combatWatch:SetScript("OnEvent", function(self)
+				self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+				local id = waitingQuest
+				waitingQuest = nil
+				if id and logIndex(id) then
+					pcall(QuestMapFrame_OpenToQuestDetails, id)
+					if ns.KeepBehindMap then
+						ns.KeepBehindMap()
+					end
+				end
+			end)
+		end
+		waitingQuest = questID
+		combatWatch:RegisterEvent("PLAYER_REGEN_ENABLED")
+		ns.Print("Your quest log opens on " .. J.QuestName(questID) .. " after the fight.")
+		return true
+	end
+	local ok = pcall(QuestMapFrame_OpenToQuestDetails, questID)
+	if ns.KeepBehindMap then
+		ns.KeepBehindMap()
+	end
+	return ok
 end
 
 -- opens FDJ on the quest, or on a chain step of it
