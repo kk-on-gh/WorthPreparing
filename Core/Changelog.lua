@@ -3,6 +3,35 @@ local ns = WorthPreparing
 -- mirrors CHANGELOG.md, newest first. the game can't read that file
 ns.CHANGELOG = {
 	{
+		version = "0.5", date = "2026-12-05", shipped = true,
+		sections = {
+			{ heading = "Highlights", items = {
+				"Click a quest in your log to read it in full in your quest log.",
+				"The Mini Panel: add-ons like Worth Preparing: Loot stack their pieces in it inside dungeons, arranged your way in Options, with a Start over button for runs.",
+				"After the run follows more quest chains to their end.",
+			}},
+			{ heading = "Added", items = {
+				"Add-ons like Worth Preparing: Loot now share the Mini Panel inside dungeons, stacked, instead of taking turns.",
+				"A Mini Panel section in Options (only with an add-on that uses it): a preview of the panel where you drag pieces into the order you like, and click one to change its settings or hide it. \"Disable the Mini Panel\" at its top turns every add-on's pieces off at once; Guide Me's window keeps its own switch in Guide.",
+				"Start over: a small arrow at the top left of the Mini Panel, for when a dungeon was reset and your add-ons didn't notice. Every add-on that keeps track of the run, like Worth Preparing: Loot, begins a new one. It shows inside a dungeon when such an add-on is installed, asks first, and waits out fights. /wprep startover does the same.",
+				"About lists the add-ons made for Worth Preparing, like Worth Preparing: Loot: whether you have each one, and where to get it if not.",
+				"Add-ons made for Worth Preparing, like Worth Preparing: Runs, can follow your \"Show full character names\" option (Options, Characters).",
+			}},
+			{ heading = "Changed", items = {
+				"Guide Me's small window is now called the Mini Panel.",
+				"The Mini Panel keeps one size inside dungeons, whatever add-ons show in it.",
+				"Clicking a quest you have in your log opens it in your quest log, with its full description, objectives and rewards, suggested by Reddit user /u/ThoughtShes18. One you haven't picked up still opens in the Dungeon Journal, and Shift-click always does. In a fight, your quest log opens once it's over.",
+				"The world map, and the quest log beside it, now opens in front of Worth Preparing's window instead of behind it, whether from a quest, a Map button or M. While both are open, whichever you click comes to the front.",
+				"About's patch notes show one add-on at a time: pick Worth Preparing or an add-on like Worth Preparing: Loot next to the heading, and a glow marks one with something new to you. Each version's tour has its button in a row above the notes instead of inside them.",
+			}},
+			{ heading = "Fixed", items = {
+				"If Guide Me took the Mini Panel back during a fight, an add-on's panel could stay on top of its next stop afterwards.",
+				"A few quest chains carry on after the dungeon's quest is handed in, and Worth Preparing stopped a step short: Shaw Needs To Know (Alcaz Prison), To Ironforge or To the Undercity for Yagyin's Digest (Uldaman), and Passing the Blame, then Agamaggan's Blood (Maraudon). They now show under After the run, and Guide Me takes you to them.",
+				"After the run, Guide Me kept sending you back to the entrance for a quest picked up inside whose rest happens outside, like The Glowing Shard in Wailing Caverns (speak with Sputtervalve in Ratchet). It now shows under After the run, and Guide Me takes you there. Quests with nothing to tick off, just something to deliver, also count as ready to turn in now.",
+			}},
+		},
+	},
+	{
 		version = "0.4", date = "2026-12-01", shipped = true,
 		sections = {
 			{ heading = "Added", items = {

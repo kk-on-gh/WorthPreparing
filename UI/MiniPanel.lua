@@ -161,6 +161,16 @@ function MP.Customized()
 	return ns.GetSettings().miniPanel ~= nil
 end
 
+-- the player's switch for every add-on piece at once; Guide Me's own window has its own (settings.guideWindow)
+function MP.Off()
+	return ns.GetSettings().miniPanelOff == true
+end
+
+function MP.SetOff(off)
+	ns.GetSettings().miniPanelOff = off and true or false
+	changed()
+end
+
 function MP.Reset()
 	ns.GetSettings().miniPanel = nil
 	changed()
@@ -413,14 +423,35 @@ function MP.BuildOptionsBox(parent, y, onResize)
 	help:SetJustifyH("LEFT")
 	help:SetWordWrap(true)
 
+	-- ticked, the rest of the section folds away
+	local applyOff
+	local off = ns.CreateOptionCheckbox(box, 10, -30, "Disable the Mini Panel", MP.Off(), function(checked)
+		MP.SetOff(checked)
+		applyOff()
+	end, "Add-ons like Worth Preparing: Loot stop showing their pieces in it, inside dungeons and out. "
+		.. "Guide Me's own window has its own switch, in Guide above.")
+	off:ClearAllPoints()
+	off:SetPoint("TOPLEFT", help, "BOTTOMLEFT", -2, -8)
+
 	local mock = CreateFrame("Frame", nil, box, "BackdropTemplate")
 	mock:SetSize(mockW, fullH)
-	mock:SetPoint("TOPLEFT", help, "BOTTOMLEFT", 0, -14)
+	mock:SetPoint("TOPLEFT", off, "BOTTOMLEFT", 2, -10)
 	ns.ApplyWindowChrome(mock, sampleTitle())
 	mock.close:EnableMouse(false)
 	local minimize = ns.CreateButton(mock, "_", 20, 18, function() end)
 	minimize:SetPoint("RIGHT", mock.close, "LEFT", -4, 0)
 	minimize:EnableMouse(false)
+	-- the real one's Start over arrow, there once an add-on registers one
+	local startOver = ns.CreateButton(mock, "", 20, 18, function() end)
+	startOver:SetPoint("TOP", minimize, "TOP")
+	startOver:SetPoint("LEFT", mock, "LEFT", 10, 0)
+	startOver:EnableMouse(false)
+	local arrow = startOver:CreateTexture(nil, "OVERLAY")
+	arrow:SetTexture("Interface\\Buttons\\UI-RefreshButton")
+	arrow:SetSize(12, 12)
+	arrow:SetPoint("CENTER")
+	arrow:SetDesaturated(Skin.Theme() ~= "default")
+	ns.RegisterTourTarget("options.startOver", startOver)
 	local grip = CreateFrame("Button", nil, mock)
 	grip:SetSize(16, 16)
 	grip:SetPoint("BOTTOMRIGHT", -4, 4)
@@ -446,7 +477,11 @@ function MP.BuildOptionsBox(parent, y, onResize)
 		local frame = settingsFrames[selected]
 		local paneH = frame and frame:GetHeight() or 0
 		local helpH = math.max(12, math.ceil(help:GetStringHeight() or 12))
-		local h = math.floor(30 + helpH + 14 + math.max(fullH, paneH + 4) + 12 + 0.5)
+		local h = 30 + helpH + 8 + 24 + 10
+		if not MP.Off() then
+			h = h + math.max(fullH, paneH + 4) + 12
+		end
+		h = math.floor(h + 0.5)
 		if math.abs((box:GetHeight() or 0) - h) >= 1 then
 			box:SetHeight(h)
 			if onResize then
@@ -635,6 +670,7 @@ function MP.BuildOptionsBox(parent, y, onResize)
 		end
 		MP.PlaceDividers(mock, lineHost, lines, dividers)
 		mock.title:SetText(sampleTitle())
+		startOver:SetShown(#(ns.startOvers or {}) > 0)
 		reset:SetEnabled(MP.Customized())
 		for id, frame in pairs(settingsFrames) do
 			frame.show:SetChecked(not MP.Hidden(id))
@@ -653,7 +689,15 @@ function MP.BuildOptionsBox(parent, y, onResize)
 			resize()
 		end
 	end)
+	applyOff = function()
+		local on = not MP.Off()
+		mock:SetShown(on)
+		host:SetShown(on)
+		reset:SetShown(on)
+		resize()
+	end
 	layout()
 	selectPiece(selected)
+	applyOff()
 	return box
 end

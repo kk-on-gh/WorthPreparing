@@ -176,6 +176,15 @@ local function evaluateQuest(quest, dungeonName, level)
 		if pastDungeon then
 			return afterRow(row, quest, chain, insideAt)
 		end
+		-- picked up inside, and what's left of it is out in the world: the run is behind you
+		if not J.Character() and not J.Finished(quest.id) and J.PickupInside(quest, dungeonName) then
+			local outside, where = J.WorkOutside(quest.id, dungeonName)
+			if outside then
+				pointAfter(row, quest, quest.id, quest, quest.name)
+				row.target = row.target or where
+				return row
+			end
+		end
 		-- picked up, but the things to grab next to it aren't in your bags yet (your own character only)
 		if not J.Character() and not J.Finished(quest.id) then
 			local items = J.MissingRouteItems(quest)

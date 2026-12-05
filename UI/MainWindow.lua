@@ -16,6 +16,68 @@ local tabButtons = {}
 -- in bar order, set when the window is built: core tabs, add-on tabs (UI/API.lua), then Options and About
 local tabs, tabIndex = {}, {}
 
+-- the world map and its quest log sit a layer below this window: step back while the map is up, so
+-- whatever opened it (a quest click, a Map button, M) shows in front; a click on the window brings it back
+local mapHooked, clickWatch
+
+-- which of the two the frame under the mouse belongs to: this window, the map, or neither
+local function clickedOn()
+	local map = _G.WorldMapFrame
+	local foci = GetMouseFoci and GetMouseFoci() or { GetMouseFocus and GetMouseFocus() }
+	for _, frame in ipairs(foci or {}) do
+		local f, depth = frame, 0
+		while f and depth < 30 do
+			if f == mainFrame then
+				return "window"
+			elseif f == map then
+				return "map"
+			end
+			f, depth = f.GetParent and f:GetParent(), depth + 1
+		end
+	end
+end
+
+local function frontLayer(front)
+	if mainFrame and not (InCombatLockdown() and mainFrame:IsProtected()) then
+		mainFrame:SetFrameStrata(front and "HIGH" or "LOW")
+	end
+end
+
+-- while the map is up, whichever of the two you click comes to the front
+local function watchClicks(on)
+	if not clickWatch then
+		clickWatch = CreateFrame("Frame")
+		clickWatch:SetScript("OnEvent", function()
+			if not mainFrame:IsShown() then
+				return
+			end
+			local hit = clickedOn()
+			if hit then
+				frontLayer(hit == "window")
+			end
+		end)
+	end
+	if on then
+		pcall(clickWatch.RegisterEvent, clickWatch, "GLOBAL_MOUSE_DOWN")
+	else
+		clickWatch:UnregisterEvent("GLOBAL_MOUSE_DOWN")
+	end
+end
+
+function ns.KeepBehindMap()
+	local map = _G.WorldMapFrame
+	if mapHooked or not (map and mainFrame) then
+		return
+	end
+	mapHooked = true
+	map:HookScript("OnShow", function() frontLayer(false) watchClicks(true) end)
+	map:HookScript("OnHide", function() frontLayer(true) watchClicks(false) end)
+	if map:IsShown() then
+		frontLayer(false)
+		watchClicks(true)
+	end
+end
+
 local function screenSize()
 	local scale = mainFrame and mainFrame:GetScale() or ns.GetSettings().uiScale or 1
 	return UIParent:GetWidth() / scale, UIParent:GetHeight() / scale
@@ -266,6 +328,7 @@ local function createMainFrame()
 	end
 	mainFrame:SetFrameStrata("HIGH")
 	mainFrame:SetToplevel(true)
+	ns.KeepBehindMap()
 	mainFrame:SetResizable(true)
 	mainFrame:SetClampedToScreen(true)
 	if mainFrame.SetResizeBounds then

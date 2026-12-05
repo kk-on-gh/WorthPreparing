@@ -4,6 +4,7 @@ local ns = WorthPreparing
 -- shown as "<what> <kind> by <who>"
 ns.CREDITS = {
 	{ kind = "suggested", what = "Hiding dungeons", who = "Reddit user /u/ffball", page = "list", version = "0.4" },
+	{ kind = "suggested", what = "Opening quests in your quest log", who = "Reddit user /u/ThoughtShes18", version = "0.5" },
 }
 
 function ns.CreditText(credit)

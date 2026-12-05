@@ -113,7 +113,7 @@ end
 
 -- the player's switch for a piece (its first row in Options, Mini Panel)
 function API.GuidePanelShown(id)
-	return not ns.MiniPanel.Hidden(id)
+	return not (ns.MiniPanel.Off() or ns.MiniPanel.Hidden(id))
 end
 
 function API.SetGuidePanelShown(id, shown)
@@ -135,6 +135,48 @@ end
 -- bring the Mini Panel back after it was closed (pieces that want it, or Guide Me)
 function API.ShowGuideWindow()
 	ns.ShowGuideWindow()
+end
+
+-- Start over: every add-on tracking "this run" drops it together, for a reset nobody heard. fn() is what yours
+-- does; the same id again replaces it. Any time, not only while loading. The Mini Panel's button and
+-- /wprep startover run them all; API.StartOver is supported
+API.startOver = true
+ns.startOvers = {}
+function API.RegisterStartOver(id, fn)
+	if type(id) ~= "string" or type(fn) ~= "function" then
+		error("WorthPreparing.API.RegisterStartOver: needs id and a function", 2)
+	end
+	for _, entry in ipairs(ns.startOvers) do
+		if entry.id == id then
+			entry.fn = fn
+			return true
+		end
+	end
+	ns.startOvers[#ns.startOvers + 1] = { id = id, fn = fn }
+	ns.RefreshAll()
+	return true
+end
+
+-- each one in turn; one that errors shows it once and the rest still run. How many ran fine
+local startOverFailed = {}
+function API.StartOver()
+	local ran = 0
+	for _, entry in ipairs(ns.startOvers) do
+		local ok = xpcall(entry.fn, function(err)
+			if not startOverFailed[entry.id] then
+				startOverFailed[entry.id] = true
+				local handler = geterrorhandler and geterrorhandler()
+				if handler then
+					handler(err)
+				end
+			end
+		end)
+		if ok then
+			ran = ran + 1
+		end
+	end
+	ns.Debug.Log("api", "start over: " .. ran .. " of " .. #ns.startOvers)
+	return ran
 end
 
 -- the dungeons you're standing in: one name, or each wing for an instance with several (Scarlet Monastery); {} outside
@@ -261,6 +303,12 @@ end
 -- Worth Preparing's "Show messages in chat" option: add-ons check it before printing
 function API.ChatAllowed()
 	return ns.ChatAllowed()
+end
+
+-- Worth Preparing's "Show full character names" option (Options, Characters); false before settings load
+function API.ShowFullNames()
+	local ok, settings = pcall(ns.GetSettings)
+	return ok and type(settings) == "table" and settings.fullNames == true
 end
 
 function API.PlayerLevel()

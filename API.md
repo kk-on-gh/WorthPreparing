@@ -94,6 +94,25 @@ API.SetGuidePanelShown(id, shown)
 
 The "Show in the Mini Panel" switch at the top of each piece's settings is this one. If your add-on also needs it somewhere else, read and write it through these two functions, so they stay the same switch.
 
+`GuidePanelShown` is also `false` for every piece while the player has "Disable the Mini Panel" ticked (the top of the Mini Panel section). Skip work for a piece that isn't shown.
+
+### Start over
+
+When a dungeon is reset and nobody's add-ons heard it (a leader's reset from outside, an expired copy), every add-on tracking "this run" has to start over together. Worth Preparing owns the button for that and tells every add-on that registered.
+
+```lua
+if API.startOver then
+	API.RegisterStartOver("loot", function()
+		-- drop this run's kills and drops
+	end)
+end
+```
+
+- `API.RegisterStartOver(id, fn)`: what your add-on does when the player starts over. Registering the same `id` again replaces it. Call it any time, not only while loading.
+- `API.StartOver()`: runs every registered `fn`, each on its own, so one that errors doesn't stop the rest (its error shows once). It returns how many ran fine. Call it from your own commands if you like; it doesn't ask the player.
+- The button is a small arrow at the top left of the Mini Panel. It shows only inside a dungeon, and only when at least one add-on has registered. It asks the player to confirm, and is greyed out in combat. `/wprep startover` does the same.
+- Worth Preparing doesn't track runs or spot resets itself. Your add-on keeps its own (the "has been reset" message, group shares).
+
 ### Older add-ons
 
 A piece registered without `kind` (the 0.3 contract) is a section at order 500 that handles its own gap under the panel's title. Pieces with `kind` get that gap from Worth Preparing.
@@ -116,5 +135,6 @@ A piece registered without `kind` (the 0.3 contract) is a section at order 500 t
 | `API.IsAroundLevel(name, level)`, `API.Verdict(name)` | Worth Preparing's "around my level" rule and its verdict for a dungeon. |
 | `API.DungeonArt(name)` | The Blizzard art Worth Preparing shows for a dungeon, or `nil`. |
 | `API.ChatAllowed()` | Worth Preparing's "Show messages in chat" option. Check it before printing. |
+| `API.ShowFullNames()` | Worth Preparing's "Show full character names" option (Options, Characters): `true` to show first name and surname, `false` for the first name alone (full when two share one). Read-only, safe in combat. |
 | `API.PlayerLevel()` | The player's level. |
 | `API.UI` | Worth Preparing's widgets and theme painters, so your frames match every theme. |

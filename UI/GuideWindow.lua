@@ -75,7 +75,70 @@ local function setSize(w, h)
 	end
 end
 
+StaticPopupDialogs["WPREP_START_OVER"] = {
+	text = "Start this dungeon over?\n\nAdd-ons that keep track of this run, like Worth Preparing: Loot, begin a new one. "
+		.. "Use it when the dungeon was reset and they didn't notice.",
+	button1 = "Start over",
+	button2 = "Cancel",
+	OnAccept = function()
+		if ns.API.StartOver() > 0 then
+			ns.Print("Started this dungeon over.")
+		end
+	end,
+	timeout = 0,
+	whileDead = true,
+	hideOnEscape = true,
+	preferredIndex = 3,
+}
+
+-- the button and /wprep startover: asks first, a misclick would split a run in two
+function ns.AskStartOver()
+	if #(ns.startOvers or {}) == 0 then
+		ns.Print("None of your add-ons keeps track of runs, so there's nothing to start over.")
+		return
+	end
+	if inCombat() then
+		ns.Print("Not during a fight. Try again once it's over.")
+		return
+	end
+	StaticPopup_Show("WPREP_START_OVER")
+end
+
+-- top left: only inside a dungeon, with an add-on to tell; greyed out mid-fight, never shown or hidden then
+local combatWatch
+local function startOverEnabled(on)
+	frame.startOver:SetEnabled(on)
+	frame.startOver.arrow:SetDesaturated(not on or frame.startOver.arrow.plain)
+	frame.startOver.arrow:SetAlpha(on and 1 or 0.5)
+end
+
+local function updateStartOver()
+	if inCombat() then
+		afterCombat()
+		return
+	end
+	local want = #(ns.startOvers or {}) > 0 and #(ns.Journal.DungeonsForInstance()) > 0
+	frame.startOver:SetShown(want)
+	startOverEnabled(true)
+	if not combatWatch then
+		combatWatch = CreateFrame("Frame")
+		combatWatch:SetScript("OnEvent", function(_, event)
+			if frame then
+				startOverEnabled(event == "PLAYER_REGEN_ENABLED")
+			end
+		end)
+	end
+	if want then
+		combatWatch:RegisterEvent("PLAYER_REGEN_DISABLED")
+		combatWatch:RegisterEvent("PLAYER_REGEN_ENABLED")
+	else
+		combatWatch:UnregisterEvent("PLAYER_REGEN_DISABLED")
+		combatWatch:UnregisterEvent("PLAYER_REGEN_ENABLED")
+	end
+end
+
 local function showFrame()
+	updateStartOver()
 	if frame:IsShown() then
 		return
 	end
@@ -104,7 +167,7 @@ end
 
 -- the pieces that get the window now, in order, if Guide Me has nothing to show
 local function lenders()
-	if ns.Guide.Active() and not ns.Guide.Paused() then
+	if MP.Off() or (ns.Guide.Active() and not ns.Guide.Paused()) then
 		return nil
 	end
 	local out
@@ -361,6 +424,19 @@ local function build()
 		"Tuck it away: just the title bar stays. Click again to bring it back.")
 	frame.minimize:SetPoint("RIGHT", frame.close, "LEFT", -4, 0)
 
+	frame.startOver = ns.CreateButton(frame, "", 20, 18, function() ns.AskStartOver() end,
+		"Start this dungeon over\n\nUse it when the dungeon was reset and your add-ons didn't notice.")
+	frame.startOver:SetPoint("TOP", frame.minimize, "TOP")
+	frame.startOver:SetPoint("LEFT", frame, "LEFT", 10, 0)
+	frame.startOver.arrow = frame.startOver:CreateTexture(nil, "OVERLAY")
+	frame.startOver.arrow:SetTexture("Interface\\Buttons\\UI-RefreshButton")
+	frame.startOver.arrow:SetSize(12, 12)
+	frame.startOver.arrow:SetPoint("CENTER")
+	-- Blizzard's gold arrow: grey under Dark and EllesmereUI, like their other title buttons
+	frame.startOver.arrow.plain = ns.Skin.Theme() ~= "default"
+	frame.startOver.arrow:SetDesaturated(frame.startOver.arrow.plain)
+	frame.startOver:Hide()
+
 	frame.lineHost = CreateFrame("Frame", nil, frame)
 	frame.lineHost:SetAllPoints()
 	frame.lines = {}
@@ -410,6 +486,10 @@ local function hide()
 		frame.hiding = true
 		frame:Hide()
 		frame.hiding = false
+	end
+	if combatWatch then
+		combatWatch:UnregisterEvent("PLAYER_REGEN_DISABLED")
+		combatWatch:UnregisterEvent("PLAYER_REGEN_ENABLED")
 	end
 end
 

@@ -75,6 +75,12 @@ local function header(out)
 		plugins[#plugins + 1] = (tab.addon or tab.id) .. " " .. tostring(tab.version or "?") .. (tab.broken and " (errored)" or "")
 	end
 	line(out, "Add-on tabs: ", #plugins > 0 and table.concat(plugins, ", ") or "none")
+	local starts = {}
+	for _, entry in ipairs(ns.startOvers or {}) do
+		starts[#starts + 1] = entry.id
+	end
+	line(out, "Start over: ", #starts > 0 and table.concat(starts, ", ") or "nobody registered",
+		", Mini Panel pieces ", ns.MiniPanel.Off() and "turned off" or "on")
 end
 
 local function dungeonSection(out)
