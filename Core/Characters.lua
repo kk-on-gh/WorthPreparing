@@ -3,7 +3,8 @@ local J = ns.Journal
 
 -- A snapshot of each character, kept current while it's logged in and written out by the game at
 -- logout or /reload: { key, guid, name, surname, realm, class, race, faction, level, updated,
--- completed = { [id] = true }, log = { [id] = finished } }. Only the quests the dungeons need are kept.
+-- completed = { [id] = true }, log = { [id] = finished }, items = { [itemID] = count } }. Only the quests the
+-- dungeons need are kept, and only the items they need in the bags (J.TrackedItems).
 -- Keyed by GUID, which survives a rename; the name is only a label, refreshed at each login.
 local C = {}
 ns.Characters = C
@@ -131,7 +132,7 @@ function C.ReadLive()
 	return {
 		key = key, guid = guid, name = name, surname = surname, realm = realm, class = class, race = race, raceName = raceName,
 		faction = UnitFactionGroup("player"), level = ns.PlayerLevel(), updated = time(),
-		completed = completed, log = readLog(),
+		completed = completed, log = readLog(), items = J.CarriedItems(),
 	}
 end
 
@@ -269,7 +270,7 @@ function C.ToggleDemo()
 		end
 		demo[key] = {
 			key = key, name = d[1], surname = d[2], realm = "Demo", class = d[3], race = d[4], raceName = d[4],
-			faction = d[5], level = d[6], updated = time() - i * 3600 * 7, completed = completed, log = log, demo = true,
+			faction = d[5], level = d[6], updated = time() - i * 3600 * 7, completed = completed, log = log, items = {}, demo = true,
 		}
 	end
 	ns.Readiness.Invalidate()

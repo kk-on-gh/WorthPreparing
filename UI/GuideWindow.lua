@@ -423,6 +423,7 @@ local function build()
 	frame.minimize = ns.CreateButton(frame, "_", 20, 18, function() ns.ToggleGuideMinimized() end,
 		"Tuck it away: just the title bar stays. Click again to bring it back.")
 	frame.minimize:SetPoint("RIGHT", frame.close, "LEFT", -4, 0)
+	ns.SetSign(frame.minimize, "_")
 
 	frame.startOver = ns.CreateButton(frame, "", 20, 18, function() ns.AskStartOver() end,
 		"Start this dungeon over\n\nUse it when the dungeon was reset and your add-ons didn't notice.")
@@ -526,13 +527,13 @@ local function fold()
 			line:Hide()
 		end
 	end
-	frame.minimize:SetText("+")
+	ns.SetSign(frame.minimize, "+")
 	frame.isFolded = true
 	setSize(frame:GetWidth() or (savedSize(frame.pieces ~= nil)), FOLDED_H)
 end
 
 local function unfold()
-	frame.minimize:SetText("_")
+	ns.SetSign(frame.minimize, "_")
 	frame.grip:Show()
 	frame.isFolded = false
 end

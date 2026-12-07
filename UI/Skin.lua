@@ -862,6 +862,7 @@ function Skin.Checkbox(check)
 end
 
 -- a drawn "+" or "-" in place of a button's text: crisp at any font
+-- "+", "-", "_" (minimize) or "x"; call again to change it
 function Skin.Sign(btn, sign)
 	if not active() then
 		return false
@@ -869,17 +870,29 @@ function Skin.Sign(btn, sign)
 	if btn:GetFontString() then
 		btn:SetText("")
 	end
-	local host = Skin.CreateArtHost(btn)
-	local across = host:CreateTexture(nil, "OVERLAY")
-	across:SetColorTexture(0.85, 0.85, 0.85, 1)
-	across:SetSize(8, 2)
-	across:SetPoint("CENTER")
-	if sign == "+" then
-		local down = host:CreateTexture(nil, "OVERLAY")
-		down:SetColorTexture(0.85, 0.85, 0.85, 1)
-		down:SetSize(2, 8)
-		down:SetPoint("CENTER")
+	local parts = btn.signParts
+	if not parts then
+		local host = Skin.CreateArtHost(btn)
+		parts = {}
+		parts.across = host:CreateTexture(nil, "OVERLAY")
+		parts.across:SetColorTexture(0.85, 0.85, 0.85, 1)
+		parts.across:SetSize(8, 2)
+		parts.down = host:CreateTexture(nil, "OVERLAY")
+		parts.down:SetColorTexture(0.85, 0.85, 0.85, 1)
+		parts.down:SetSize(2, 8)
+		parts.down:SetPoint("CENTER")
+		parts.cross = host:CreateTexture(nil, "OVERLAY")
+		parts.cross:SetTexture("Interface\\AddOns\\" .. ns.name .. "\\Media\\Cross.png")
+		parts.cross:SetVertexColor(0.85, 0.85, 0.85, 1)
+		parts.cross:SetSize(12, 12)
+		parts.cross:SetPoint("CENTER")
+		btn.signParts = parts
 	end
+	parts.across:ClearAllPoints()
+	parts.across:SetPoint("CENTER", 0, sign == "_" and -4 or 0)
+	parts.across:SetShown(sign ~= "x")
+	parts.down:SetShown(sign == "+")
+	parts.cross:SetShown(sign == "x")
 	return true
 end
 

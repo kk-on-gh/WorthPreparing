@@ -428,6 +428,37 @@ function ns.SetPulsing(btn, on)
 	end
 end
 
+-- a dropdown of checkboxes: fill(root, onChange) adds them, summary() is what it says when closed
+function ns.CreateMultiDropdown(parent, fill, summary, width, height)
+	local ok, dropdown = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
+	local function refresh()
+		dropdown:SetText(summary())
+	end
+	if ok and dropdown and dropdown.SetupMenu then
+		if dropdown.SetSelectionText then
+			dropdown:SetSelectionText(function() return summary() end)
+		end
+		dropdown:SetupMenu(function(_, root) fill(root, refresh) end)
+	else
+		dropdown = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+		dropdown:SetScript("OnClick", function(self)
+			Skin.ContextMenu(self, function(_, root) fill(root, refresh) end)
+		end)
+	end
+	dropdown.Refresh = refresh
+	dropdown:SetSize(width or 150, height or 22)
+	Skin.Dropdown(dropdown)
+	refresh()
+	return dropdown
+end
+
+-- a drawn +, -, _ or x under the themes, the plain character in the stock look
+function ns.SetSign(btn, sign)
+	if not Skin.Sign(btn, sign) then
+		btn:SetText(sign)
+	end
+end
+
 function ns.CreateLabel(parent, text, template)
 	local fs = Skin.Text(parent, "ARTWORK", template or "GameFontNormalSmall")
 	fs:SetText(text or "")

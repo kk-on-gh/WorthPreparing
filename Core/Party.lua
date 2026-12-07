@@ -11,6 +11,8 @@ local Comms = WorthComms
 --   R  share request, whispered to one member; A their answer (see Share requests below)
 -- F and D end with fields 0.1 clients don't read: "R" (handles requests) and which logged quests
 -- the game lets them share. 0.4 adds the dungeons you hid: F's last field, and D's as "H<names>" only when they changed.
+-- 0.5.1 adds what you carry of the items quests need in the bags: "I<counts>", after those, D's only when it changed.
+-- A member without it has items = nil: not known, never taken as empty bags.
 -- Members are evaluated with the same rules as the Roster, against this client's quest data.
 local P = {}
 ns.Party = P
@@ -70,6 +72,37 @@ local function hiddenNames()
 	return table.concat(names, ",")
 end
 
+-- { [itemID] = count } as base-36 gaps, "x<count>" when more than one: "1a,3x4"
+local function encodeCounts(items)
+	local ids = {}
+	for id in pairs(items or {}) do
+		ids[#ids + 1] = id
+	end
+	table.sort(ids)
+	local out, last = {}, 0
+	for i, id in ipairs(ids) do
+		local n = items[id]
+		out[i] = string.format("%x", id - last) .. (n > 1 and string.format("x%x", n) or "")
+		last = id
+	end
+	return "I" .. table.concat(out, ",")
+end
+
+local function decodeCounts(text)
+	if type(text) ~= "string" or text:sub(1, 1) ~= "I" then
+		return nil
+	end
+	local items, last = {}, 0
+	for part in text:sub(2):gmatch("[^,]+") do
+		local gap, n = part:match("^(%x+)x?(%x*)$")
+		if gap then
+			last = last + tonumber(gap, 16)
+			items[last] = n ~= "" and tonumber(n, 16) or 1
+		end
+	end
+	return items
+end
+
 local function decodeNames(text)
 	local set = {}
 	for name in tostring(text or ""):gmatch("[^,]+") do
@@ -86,7 +119,7 @@ local function snapshotFrom(m, info)
 	return {
 		key = "party:" .. (m.guid ~= "" and m.guid or m.session), guid = m.guid, name = m.name, surname = m.surname,
 		class = info.class, race = info.race, raceName = info.raceName, faction = info.faction,
-		level = tonumber(info.level) or 1, updated = time(), completed = info.completed, log = info.log,
+		level = tonumber(info.level) or 1, updated = time(), completed = info.completed, log = info.log, items = info.items,
 		shareable = info.shareable or {}, hidden = info.hidden or {}, party = true,
 	}
 end
@@ -114,7 +147,7 @@ local function fullPayload(live)
 		VERSION, live.guid or "", live.name, live.surname or "", live.class, live.race, live.raceName or "",
 		live.faction, live.level, J.Version() or "", sent.seq,
 		encodeIDs(live.completed), encodeIDs(live.log, function(id) return live.log[id] end),
-		"R", encodeIDs(shareableOf(live.log)), hiddenNames(),
+		"R", encodeIDs(shareableOf(live.log)), hiddenNames(), encodeCounts(live.items),
 	}
 	for i, value in ipairs(fields) do
 		fields[i] = field(value)
@@ -131,7 +164,7 @@ local function remember(live, seq)
 	for id in pairs(live.completed) do
 		completed[id] = true
 	end
-	sent = { seq = seq, level = live.level, completed = completed, log = log, hidden = hiddenNames() }
+	sent = { seq = seq, level = live.level, completed = completed, log = log, hidden = hiddenNames(), items = encodeCounts(live.items) }
 end
 
 -- an empty read right after login (quest data not loaded yet) would tell the group you've done
@@ -181,7 +214,9 @@ local function sendChanges()
 	local added, removed, logSet, logGone = {}, {}, {}, {}
 	local hidden = hiddenNames()
 	local hiddenChanged = hidden ~= sent.hidden
-	local any = live.level ~= sent.level or hiddenChanged
+	local items = encodeCounts(live.items)
+	local itemsChanged = items ~= sent.items
+	local any = live.level ~= sent.level or hiddenChanged or itemsChanged
 	for id in pairs(live.completed) do
 		if not sent.completed[id] then
 			added[id], any = true, true
@@ -210,7 +245,7 @@ local function sendChanges()
 	Comms.Send(MODULE, "D", table.concat({
 		VERSION, field(live.guid), seq, live.level, encodeIDs(added), encodeIDs(removed),
 		encodeIDs(logSet, function(id) return logSet[id] end), encodeIDs(logGone), encodeIDs(shareableOf(logSet)),
-		hiddenChanged and field("H" .. hidden) or "",
+		hiddenChanged and field("H" .. hidden) or "", itemsChanged and items or "",
 	}, ";"))
 end
 
@@ -262,6 +297,7 @@ function handlers.F(payload, sender, session)
 	m.snapshot = snapshotFrom(m, {
 		class = f[5], race = f[6], raceName = f[7], faction = f[8], level = f[9],
 		completed = decodeIDs(f[12]), log = decodeIDs(f[13], true), shareable = decodeIDs(f[15]), hidden = decodeNames(f[16]),
+		items = decodeCounts(f[17]),
 	})
 	ns.Debug.Log("party", "full snapshot from " .. tostring(m.name) .. " (seq " .. tostring(m.seq) .. ", FDJ " .. tostring(m.fdj) .. ")")
 	changed()
@@ -305,6 +341,7 @@ function handlers.D(payload, sender, session)
 	if f[10] and f[10]:sub(1, 1) == "H" then
 		snap.hidden = decodeNames(f[10]:sub(2))
 	end
+	snap.items = decodeCounts(f[11]) or snap.items
 	snap.updated = time()
 	changed()
 end
@@ -1230,7 +1267,7 @@ function P.ToggleDemo(kind)
 				end
 			end
 			m.snapshot = snapshotFrom(m, { class = classes[i], race = DEMO_RACE[faction], raceName = DEMO_RACE[faction], faction = faction,
-				level = level, completed = completed, log = log, shareable = shareable })
+				level = level, completed = completed, log = log, shareable = shareable, items = {} })
 			members[m.session] = m
 		end
 	end

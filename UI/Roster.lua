@@ -33,26 +33,37 @@ local function columns()
 	return C.List()
 end
 
--- every character with a tick: shown or hidden. The one logged in always shows
-local function charactersMenu(owner)
-	Skin.ContextMenu(owner, function(_, root)
-		root:CreateTitle("Show on the Roster")
-		local hidden = ns.GetSettings().rosterHidden
-		for _, snapshot in ipairs(C.List(true)) do
-			local key = snapshot.key
-			local current = C.IsCurrent(key)
-			local label = C.Name(snapshot) .. " (" .. tostring(snapshot.level or "?") .. ")" .. (current and ", you" or "")
-			local check = root:CreateCheckbox(label, function() return current or not hidden[key] end, function()
-				if not current then
-					C.SetHidden(key, not hidden[key])
-					ns.RefreshAll()
+-- every character with a tick: shown or hidden (Roster, the Viewing picker, "Also ready"). The one logged in always shows
+function ns.FillCharactersMenu(root, onChange)
+	root:CreateTitle("Characters to show")
+	local hidden = ns.GetSettings().rosterHidden
+	for _, snapshot in ipairs(C.List(true)) do
+		local key = snapshot.key
+		local current = C.IsCurrent(key)
+		local label = C.Name(snapshot) .. " (" .. tostring(snapshot.level or "?") .. ")" .. (current and ", you" or "")
+		local check = root:CreateCheckbox(label, function() return current or not hidden[key] end, function()
+			if not current then
+				C.SetHidden(key, not hidden[key])
+				ns.RefreshAll()
+				if onChange then
+					onChange()
 				end
-			end)
-			if current and check.SetEnabled then
-				check:SetEnabled(false)
 			end
+		end)
+		if current and check.SetEnabled then
+			check:SetEnabled(false)
 		end
-	end)
+	end
+end
+
+-- "All characters (4)", "3 of 4 characters"
+function ns.CharactersShownText()
+	local total, hiddenCount = #C.List(true), C.HiddenCount()
+	return hiddenCount > 0 and ((total - hiddenCount) .. " of " .. total .. " characters") or ("All characters (" .. total .. ")")
+end
+
+local function charactersMenu(owner)
+	Skin.ContextMenu(owner, function(_, root) ns.FillCharactersMenu(root) end)
 end
 
 -- what a cell shows: short text and its color, or "" for nothing worth showing
@@ -126,7 +137,7 @@ local function headerMenu(self)
 	end
 	Skin.ContextMenu(self, function(_, root)
 		root:CreateTitle(C.Name(snapshot))
-		root:CreateButton("Hide from the Roster", function()
+		root:CreateButton("Hide this character", function()
 			C.SetHidden(snapshot.key, true)
 			ns.RefreshAll()
 		end)
@@ -372,7 +383,8 @@ function ns.BuildRosterPanel(parent)
 	ns.AttachHookTooltip(dungeonFilter, "Which dungeons to list: only the ones at least one character can do something about, or every one.\n\nA dungeon stays out of both when every character on the Roster hid it on the Dungeons tab.")
 
 	charactersButton = ns.CreateButton(parent, "Characters", 150, 22, function(self) charactersMenu(self) end,
-		"Pick which characters the Roster shows. Hidden ones come back from here too.")
+		"Pick which characters show, here, in the Viewing picker and in \"Also ready\". Hidden ones come back from here, "
+			.. "or from Options, Characters.")
 	charactersButton:SetPoint("LEFT", dungeonFilter, "RIGHT", 8, 0)
 
 	local hint = ns.CreateLabel(parent, "Click a cell to open it in Dungeons. Right-click a name to hide or forget it.", "GameFontDisableSmall")

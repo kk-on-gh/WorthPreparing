@@ -375,7 +375,7 @@ local function buildGuideBox(parent, y)
 end
 
 local function buildCharactersBox(parent, y)
-	local height = 92
+	local height = 120
 	local box = createSectionBox(parent, y, height, "Characters")
 	local settings = ns.GetSettings()
 	buildCheckbox(box, 10, -30, "Show full character names", settings.fullNames, function(checked)
@@ -390,6 +390,14 @@ local function buildCharactersBox(parent, y)
 	end, "Class quests (the paladin weapon chains, warrior armor and so on) count for the class they belong to: "
 		.. "they show in that character's list and its verdicts, tagged with the class.\n\n"
 		.. "Off, they're left out everywhere, for every character.")
+
+	local shownLabel = ns.CreateLabel(box, "Characters to show", "GameFontHighlightSmall")
+	shownLabel:SetPoint("TOPLEFT", 12, -88)
+	local shown = ns.CreateMultiDropdown(box, ns.FillCharactersMenu, ns.CharactersShownText, 190, 20)
+	shown:SetPoint("LEFT", shownLabel, "RIGHT", 8, 0)
+	ns.AttachHookTooltip(shown, "Which of your characters show on the Roster, in the Viewing picker and in \"Also ready\". "
+		.. "The one you're playing always shows.\n\nRight-click a name on the Roster to hide or forget it there too.")
+	box:HookScript("OnShow", shown.Refresh)
 	return y - height - 6
 end
 

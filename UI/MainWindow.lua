@@ -214,7 +214,7 @@ end
 
 local function tabList()
 	local list = {
-		{ id = "dungeons", label = "Dungeons", build = createDungeonsContent },
+		{ id = "dungeons", label = "Dungeons", build = createDungeonsContent, perCharacter = true },
 		{ id = "roster", label = "Roster", build = function(c) ns.BuildRosterPanel(c) end },
 		{ id = "party", label = "Party", build = function(c) ns.BuildPartyPanel(c) end },
 	}
@@ -259,6 +259,116 @@ local function refreshPluginTabs()
 	end
 end
 
+-- "Viewing": whose character every per-character tab answers for, on the tab bar's right
+local VIEW_RIGHT, VIEW_MAX, VIEW_MIN = 14, 170, 70
+local viewBar, compactView
+
+local function viewingOptions()
+	local options = {}
+	for _, snapshot in ipairs(ns.Characters.List()) do
+		local r, g, b = ns.Characters.ClassColor(snapshot)
+		local text = ns.ColorText(ns.Characters.Name(snapshot), { r, g, b })
+		if not compactView then
+			text = text .. " (" .. tostring(snapshot.level or "?") .. ")"
+		end
+		options[#options + 1] = { value = snapshot.key, text = text }
+	end
+	if #options == 0 then
+		options[1] = { value = "", text = UnitName("player") or "You" }
+	end
+	return options
+end
+
+local function createViewBar()
+	local skinned = Skin.IsActive()
+	viewBar = CreateFrame("Frame", nil, mainFrame)
+	viewBar:SetPoint("TOPRIGHT", -VIEW_RIGHT, skinned and -32 or -36)
+	viewBar:SetHeight(skinned and SKINNED_TAB_HEIGHT or 32)
+	viewBar:SetWidth(200)
+
+	viewBar.dropdown = ns.CreateDropdown(viewBar, viewingOptions, function(value)
+		return value == (ns.viewingKey or ns.Characters.CurrentKey() or "")
+	end, function(value)
+		ns.openedElsewhere = false
+		ns.SetViewing(value ~= "" and value or nil)
+	end, VIEW_MAX, 22)
+	viewBar.dropdown:SetPoint("RIGHT", -4, 0)
+	ns.AttachHookTooltip(viewBar.dropdown, "Which character to show. Every tab that's about one character follows it, add-on tabs too, "
+		.. "and it goes back to the character you're playing each time the window opens.\n\n"
+		.. "Other characters are as of their last logout; the Roster tab shows them all side by side.")
+
+	viewBar.back = ns.CreateButton(viewBar, "x", 20, 20, function() ns.SetViewing(nil) end)
+	ns.SetSign(viewBar.back, "x")
+	viewBar.back:SetPoint("RIGHT", viewBar.dropdown, "LEFT", -2, 0)
+	ns.AttachHookTooltip(viewBar.back, function()
+		local current = ns.Characters.Get(ns.Characters.CurrentKey() or "")
+		return "Back to " .. (current and ns.Characters.Name(current) or "the character you're playing") .. "."
+	end)
+
+	viewBar.label = Skin.Text(viewBar, "ARTWORK", "GameFontNormalSmall")
+	viewBar.label:SetText("Viewing")
+	local pulse = viewBar.label:CreateAnimationGroup()
+	pulse:SetLooping("BOUNCE")
+	local fade = pulse:CreateAnimation("Alpha")
+	fade:SetFromAlpha(1)
+	fade:SetToAlpha(0.25)
+	fade:SetDuration(1)
+	fade:SetSmoothing("IN_OUT")
+	viewBar.label.pulse = pulse
+	ns.RegisterTourTarget("viewing", viewBar)
+end
+
+local function layoutViewBar()
+	if not viewBar then
+		return
+	end
+	local spec = tabs[mainFrame.selectedTab or 1]
+	local shown = spec and spec.perCharacter and not mainFrame.isMinimized or false
+	viewBar:SetShown(shown)
+	if not shown then
+		return
+	end
+	local viewing = ns.ViewingCharacter()
+	local room = VIEW_MAX + 80
+	local right, last = mainFrame:GetRight(), tabButtons[#tabButtons]
+	local tabRight = last and last:GetRight()
+	if right and tabRight then
+		room = right - VIEW_RIGHT - tabRight - 10
+	end
+	viewBar.back:SetShown(viewing ~= nil)
+	room = room - 8 - (viewing and 22 or 0)
+	local labelWidth = viewBar.label:GetStringWidth() + 6
+	-- someone else's view keeps the label, the dropdown gives up room first
+	local showLabel = room - labelWidth >= (viewing and VIEW_MIN or 100)
+	if showLabel then
+		room = room - labelWidth
+	end
+	compactView = room < 140
+	local width = math.max(VIEW_MIN, math.min(VIEW_MAX, room))
+	viewBar.dropdown:SetWidth(width)
+	viewBar.dropdown:Refresh()
+	viewBar.label:SetShown(showLabel)
+	viewBar.label:ClearAllPoints()
+	viewBar.label:SetPoint("RIGHT", viewing and viewBar.back or viewBar.dropdown, "LEFT", -6, 0)
+	viewBar:SetWidth(width + 8 + (viewing and 22 or 0) + (showLabel and labelWidth or 0))
+	local pulse = viewBar.label.pulse
+	-- both pulses start together so they stay in step
+	if viewing and not pulse:IsPlaying() and viewBar.dropdown.pulse then
+		viewBar.dropdown.pulse:Stop()
+	end
+	ns.SetPulsing(viewBar.dropdown, viewing ~= nil)
+	if viewing then
+		viewBar.label:SetTextColor(unpack(ns.COLORS.bad))
+		if not pulse:IsPlaying() then
+			pulse:Play()
+		end
+	else
+		pulse:Stop()
+		viewBar.label:SetAlpha(1)
+		viewBar.label:SetTextColor(0.6, 0.6, 0.6)
+	end
+end
+
 local function selectTab(index)
 	for i, content in ipairs(contents) do
 		content:SetShown(i == index)
@@ -266,6 +376,7 @@ local function selectTab(index)
 	if index == TAB_DUNGEONS then
 		layoutSplit()
 	end
+	layoutViewBar()
 	ns.RefreshAll()
 end
 
@@ -395,6 +506,7 @@ local function createMainFrame()
 
 	local minimizeButton = ns.CreateButton(mainFrame, "_", 20, skinned and 18 or 20)
 	minimizeButton:SetPoint("RIGHT", close, "LEFT", -4, 0)
+	ns.SetSign(minimizeButton, "_")
 
 	mainFrame.footer = Skin.Text(mainFrame, "ARTWORK", "GameFontNormalSmall")
 	mainFrame.footer:SetPoint("LEFT", footerBand, "LEFT", skinned and 14 or 6, 0)
@@ -425,6 +537,8 @@ local function createMainFrame()
 		tabIndex[spec.id] = i
 	end
 	createTabs()
+	createViewBar()
+	mainFrame:HookScript("OnSizeChanged", layoutViewBar)
 
 	for i = 1, #tabs do
 		local content = CreateFrame("Frame", nil, mainFrame)
@@ -456,6 +570,7 @@ local function createMainFrame()
 		for _, tab in ipairs(tabButtons) do
 			tab:SetShown(not min)
 		end
+		layoutViewBar()
 		footerBand:SetShown(not min)
 		if footerBand.grain then
 			footerBand.grain:SetShown(not min)
@@ -468,11 +583,11 @@ local function createMainFrame()
 				content:Hide()
 			end
 			mainFrame:SetSize(MINIMIZED_WIDTH, skinned and SKINNED_MINIMIZED_HEIGHT or MINIMIZED_HEIGHT)
-			minimizeButton:SetText("+")
+			ns.SetSign(minimizeButton, "+")
 		else
 			mainFrame:SetSize(expandedWidth or MIN_WIDTH, expandedHeight or MIN_HEIGHT)
 			selectTab(mainFrame.selectedTab or 1)
-			minimizeButton:SetText("_")
+			ns.SetSign(minimizeButton, "_")
 		end
 	end
 	minimizeButton:SetScript("OnClick", function() setMinimized(not minimized) end)
@@ -540,13 +655,18 @@ function ns.SelectPartyTab() goToTab("party") end
 function ns.SelectOptionsTab() goToTab("options") end
 function ns.SelectAboutTab() goToTab("about") end
 
--- the character the Dungeons tab answers for: nil is the one logged in
+-- the character every per-character tab answers for: nil is the one logged in. A forgotten or hidden one drops back to you
 function ns.ViewingCharacter()
 	local key = ns.viewingKey
 	if not key or ns.Characters.IsCurrent(key) then
 		return nil
 	end
-	return ns.Characters.Get(key)
+	local snapshot = ns.Characters.Get(key)
+	if not snapshot or ns.GetSettings().rosterHidden[key] then
+		ns.viewingKey = nil
+		return nil
+	end
+	return snapshot
 end
 
 function ns.SetViewing(key)
@@ -588,6 +708,7 @@ local function refreshAllNow()
 		ns.RefreshParty()
 	end
 	refreshPluginTabs()
+	layoutViewBar()
 	ns.RefreshFooter()
 end
 

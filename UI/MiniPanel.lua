@@ -440,6 +440,7 @@ function MP.BuildOptionsBox(parent, y, onResize)
 	mock.close:EnableMouse(false)
 	local minimize = ns.CreateButton(mock, "_", 20, 18, function() end)
 	minimize:SetPoint("RIGHT", mock.close, "LEFT", -4, 0)
+	ns.SetSign(minimize, "_")
 	minimize:EnableMouse(false)
 	-- the real one's Start over arrow, there once an add-on registers one
 	local startOver = ns.CreateButton(mock, "", 20, 18, function() end)

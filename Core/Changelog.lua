@@ -3,6 +3,23 @@ local ns = WorthPreparing
 -- mirrors CHANGELOG.md, newest first. the game can't read that file
 ns.CHANGELOG = {
 	{
+		version = "0.5.1", date = "2026-12-06", shipped = true,
+		sections = {
+			{ heading = "Added", items = {
+				"\"Characters to show\" in Options, Characters: pick which of your characters show on the Roster, in the Viewing picker and in \"Also ready\". It's the same list the Roster's Characters button sets.",
+				"Add-ons made for Worth Preparing, like Worth Preparing: Loot, can follow the character you're viewing.",
+			}},
+			{ heading = "Changed", items = {
+				"Picking which character to view moved from the Dungeons tab to the right end of the tab bar, and every tab that's about one character follows it. While you view someone else, it pulses and \"Viewing\" turns red, and an x brings you back to the character you're playing.",
+				"Minor UI adjustments",
+			}},
+			{ heading = "Fixed", items = {
+				"Quests that need things in your bags (Blueleaf Tubers' crate and command stick, and a few in Uldaman and Maraudon) counted as ready for your other characters and your group whatever they carried. They're now checked against their bags too. An alt you haven't played since updating, or a group member on an older Worth Preparing, says what to check instead.",
+				"A quest that starts from an item dropped inside (An Unholy Alliance's Small Scroll in Razorfen Kraul) sent you back in for it while the item was already in your bags. It now says to open it, under After the run.",
+			}},
+		},
+	},
+	{
 		version = "0.5", date = "2026-12-05", shipped = true,
 		sections = {
 			{ heading = "Highlights", items = {

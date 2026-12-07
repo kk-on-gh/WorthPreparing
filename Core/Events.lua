@@ -15,6 +15,7 @@ frame:RegisterEvent("UNIT_CONNECTION")
 frame:RegisterEvent("BAG_UPDATE_DELAYED")
 
 local lastInstance
+local lastCarried
 
 function ns.PrintVerdict(dungeon)
 	local result = ns.Readiness.Evaluate(dungeon)
@@ -154,7 +155,14 @@ frame:SetScript("OnEvent", function(_, event, arg1)
 
 	if event == "BAG_UPDATE_DELAYED" then
 		-- a looted item can tick off a guide stop before the quest log notices, or an item to grab on the way
-		if ns.Journal.RouteItemsInLog() then
+		local carried = ns.Journal.CarriedSignature(ns.Journal.CarriedItems())
+		local changedItems = carried ~= lastCarried
+		lastCarried = carried
+		if changedItems then
+			ns.Characters.UpdateSoon()
+			ns.Party.QuestsChanged()
+		end
+		if ns.Journal.RouteItemsInLog() or changedItems then
 			ns.Readiness.Invalidate()
 			ns.RefreshAll()
 		end

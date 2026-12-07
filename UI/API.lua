@@ -10,7 +10,8 @@ ns.pluginTabs = {}
 local CORE_IDS = { dungeons = true, roster = true, party = true, options = true, about = true }
 
 -- spec: id, label, build(content) once, refresh() whenever the tab is showing and Worth Preparing refreshes,
--- addon (its folder name) and version (for /wprep debug), debug() its own lines for the report. Register while loading: the window takes its tabs when first built.
+-- addon (its folder name) and version (for /wprep debug), debug() its own lines for the report, perCharacter = true
+-- when it answers for one character (the tab bar's "Viewing" picker shows on it). Register while loading: the window takes its tabs when first built.
 function API.RegisterTab(spec)
 	if type(spec) ~= "table" or type(spec.id) ~= "string" or type(spec.label) ~= "string" or type(spec.build) ~= "function" then
 		error("WorthPreparing.API.RegisterTab: needs id, label and build", 2)
@@ -35,6 +36,7 @@ function API.RegisterTab(spec)
 		addon = spec.addon,
 		version = spec.version,
 		debug = spec.debug,
+		perCharacter = spec.perCharacter == true,
 		plugin = true,
 	}
 	return true
@@ -277,14 +279,22 @@ function API.IsAroundLevel(name, level)
 	return dungeon ~= nil and ns.Readiness.NearLevel(dungeon, level)
 end
 
--- Worth Preparing's verdict on a dungeon for this character: "ready", "missing", "low", "turnin", "after",
--- "done" or "none", and its short text ("Ready", "2 missing"); nil for a dungeon it doesn't list
-function API.Verdict(name)
+-- Worth Preparing's verdict on a dungeon: "ready", "missing", "low", "turnin", "after", "done" or "none", and its
+-- short text ("Ready", "2 missing"). For the character playing, or a saved one by key (as of its last logout);
+-- nil for a dungeon it doesn't list or a key it doesn't know
+function API.Verdict(name, key)
 	local dungeon = ns.Journal.Find(name)
 	if not dungeon then
 		return nil
 	end
-	local ok, result = pcall(ns.Readiness.Evaluate, dungeon)
+	local snapshot
+	if key ~= nil and not ns.Characters.IsCurrent(key) then
+		snapshot = ns.Characters.Get(key)
+		if not snapshot then
+			return nil
+		end
+	end
+	local ok, result = pcall(ns.Readiness.Evaluate, dungeon, snapshot)
 	if not ok or not result then
 		return nil
 	end
@@ -309,6 +319,20 @@ end
 function API.ShowFullNames()
 	local ok, settings = pcall(ns.GetSettings)
 	return ok and type(settings) == "table" and settings.fullNames == true
+end
+
+-- the character picked in the window's "Viewing" picker: nil while it's the one playing, otherwise a copy of
+-- { key (its GUID), name, class (file name, "WARRIOR"), level, faction, updated (time of its last logout) }.
+-- Goes back to nil each time the window opens
+function API.ViewingCharacter()
+	local snapshot = ns.ViewingCharacter()
+	if not snapshot then
+		return nil
+	end
+	return {
+		key = snapshot.key, name = ns.Characters.Name(snapshot), class = snapshot.class,
+		level = snapshot.level, faction = snapshot.faction, updated = snapshot.updated,
+	}
 end
 
 function API.PlayerLevel()

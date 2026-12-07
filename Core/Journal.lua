@@ -735,7 +735,11 @@ local function itemCount(itemID)
 	return ok and tonumber(n) or 0
 end
 
+-- for a saved character: nil when its snapshot has no item counts (saved before 0.5.1, or an older party member)
 function J.ItemCount(itemID)
+	if ctx then
+		return type(ctx.items) == "table" and (ctx.items[itemID] or 0) or nil
+	end
 	return itemCount(itemID)
 end
 
@@ -754,15 +758,19 @@ function J.RoutePickups(quest)
 	return list
 end
 
--- the ones you aren't carrying yet (your own bags only)
+-- the ones not carried yet; true second when the bags aren't known, with every item listed
 function J.MissingRouteItems(quest)
-	local missing = {}
+	local missing, unknown = {}, false
 	for _, item in ipairs(J.RoutePickups(quest)) do
-		if itemCount(item.itemID) < item.count then
+		local have = J.ItemCount(item.itemID)
+		if have == nil then
+			unknown = true
+		end
+		if not have or have < item.count then
 			missing[#missing + 1] = item
 		end
 	end
-	return missing
+	return missing, unknown
 end
 
 -- any quest in your log that needs items grabbed on the way: bag changes matter then
@@ -775,6 +783,60 @@ function J.RouteItemsInLog()
 		end
 	end
 	return false
+end
+
+-- items a quest needs in the bags: the ones grabbed on the way, and the ones that start a quest
+local tracked
+function J.TrackedItems()
+	if not tracked then
+		local dungeons = J.Dungeons()
+		if not dungeons[1] then
+			return {}
+		end
+		tracked = {}
+		local seen = {}
+		local function add(id)
+			id = tonumber(id)
+			if id and not seen[id] then
+				seen[id] = true
+				tracked[#tracked + 1] = id
+			end
+		end
+		for _, dungeon in ipairs(dungeons) do
+			for _, quest in ipairs(dungeon.page.quests or {}) do
+				if type(quest) == "table" then
+					for _, entry in ipairs(type(quest.routePickups) == "table" and quest.routePickups or {}) do
+						add(type(entry) == "table" and entry[1])
+					end
+					add(type(quest.startItem) == "table" and quest.startItem[1])
+				end
+			end
+		end
+		table.sort(tracked)
+	end
+	return tracked
+end
+
+-- how many of each you carry now: { [itemID] = count }, carried ones only
+function J.CarriedItems()
+	local items = {}
+	for _, id in ipairs(J.TrackedItems()) do
+		local n = itemCount(id)
+		if n > 0 then
+			items[id] = n
+		end
+	end
+	return items
+end
+
+function J.CarriedSignature(items)
+	local parts = {}
+	for _, id in ipairs(J.TrackedItems()) do
+		if items[id] then
+			parts[#parts + 1] = id .. "x" .. items[id]
+		end
+	end
+	return table.concat(parts, ",")
 end
 
 local function objectiveFor(list, name)

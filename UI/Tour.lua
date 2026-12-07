@@ -37,9 +37,10 @@ ns.TOURS = {
 			text = "Plans the whole trip: every quest you still need, each chain's later steps in order, then the dungeon's entrance. It pauses while you're inside, and after the run it takes you to the turn-ins and any chain steps that carry on outside.\n\nWith Shortest Path Forever or TomTom, it plots every stop and guides you along. The Mini Panel, a small window, shows the next stop, and Skip leaves out one you don't want.",
 		},
 		{
-			tab = "dungeons", target = "dungeons.character", side = "right",
+			tab = "dungeons", target = "viewing", side = "below",
 			title = "Your other characters",
-			text = "Switch whose quests you're looking at.",
+			text = "Switch whose quests you're looking at. Every tab that's about one character follows this, add-on tabs too, "
+				.. "and it goes back to you each time the window opens.",
 		},
 		{
 			tab = "roster", target = "roster.grid", side = "center",
@@ -90,6 +91,15 @@ ns.TOURS = {
 	},
 	-- "what's new" tours, one per version, started from that version's patch notes in About.
 	-- keep only the newest three, the About tab ignores older ones anyway
+	["v0.5.1"] = {
+		{
+			tab = "dungeons", target = "viewing", side = "below",
+			title = "What's new in 0.5.1",
+			text = "Picking another character now lives here, on the tab bar, and every tab that's about one character follows it, "
+				.. "add-on tabs like Worth Preparing: Loot's too.\n\nWhile you view someone else, it pulses and \"Viewing\" turns red, "
+				.. "and the x brings you back to the character you're playing.",
+		},
+	},
 	["v0.5"] = {
 		{
 			when = function() return #ns.MiniPanel.Pieces() > 0 end,
@@ -152,37 +162,6 @@ ns.TOURS = {
 		{
 			tab = "about",
 			title = "That's all for 0.4",
-			text = "Thanks for using Worth Preparing! Questions, ideas or bugs: my contact info is at the top right.",
-		},
-	},
-	["v0.2"] = {
-		{
-			title = "What's new in 0.2",
-			text = "A quick look at what's new: Guide Me's own window, skipping stops, and things to grab before you go in.",
-		},
-		{
-			tab = "dungeons", target = "dungeons.guide", side = "below", hook = "showcase",
-			title = "The Guide Me window",
-			text = "Start Guide Me and a small window shows the next stop, where it is and how far, with an icon for what to do there, and \"Stop 4 of 5\" across the whole trip.\n\nDrag and resize it anywhere. Closed it? \"Show guide window\" under Skip stop brings it back. With Shortest Path Forever it also says how to get there.",
-		},
-		{
-			tab = "dungeons", target = "dungeons.skip", side = "below",
-			title = "Skip a stop",
-			text = "While Guide Me runs, Skip (here under Stop Guide, and in the small window) leaves the next stop's quest out of this trip and moves on. Undo skip brings it back.\n\nThe dungeon still counts it as missing, so Ready stays honest.",
-		},
-		{
-			tab = "dungeons", target = "dungeons.quests", side = "left", hook = "showcase",
-			title = "Things to grab first",
-			text = "Some quests need things picked up before you go in, like the crate and command stick next to the quest giver for Blueleaf Tubers. Until they're in your bags, the quest tells you what to grab, and Guide Me stops for each one.",
-		},
-		{
-			tab = "options", box = "Guide", side = "below",
-			title = "Your call",
-			text = "Rather not have the small window? Turn it off here.\n\nMap buttons now zoom in on the spot and mark it, on OpenMap's map too.",
-		},
-		{
-			tab = "about",
-			title = "That's all for 0.2",
 			text = "Thanks for using Worth Preparing! Questions, ideas or bugs: my contact info is at the top right.",
 		},
 	},

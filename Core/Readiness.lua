@@ -60,6 +60,16 @@ local function startItem(details)
 	return item[2], source and (" (" .. source .. ")") or ""
 end
 
+-- a quest's start item already in the bags: its name (nil when not, or not known)
+local function carriedStartItem(details)
+	local item = details.startItem
+	local id = type(item) == "table" and tonumber(item[1])
+	if not id or type(item[2]) ~= "string" then
+		return nil
+	end
+	return (J.ItemCount(id) or 0) > 0 and item[2] or nil
+end
+
 local function article(word)
 	return word:match("^[AEIOUaeiou]") and "an " or "a "
 end
@@ -185,15 +195,24 @@ local function evaluateQuest(quest, dungeonName, level)
 				return row
 			end
 		end
-		-- picked up, but the things to grab next to it aren't in your bags yet (your own character only)
-		if not J.Character() and not J.Finished(quest.id) then
-			local items = J.MissingRouteItems(quest)
+		-- picked up, but the things to grab next to it aren't in the bags yet
+		if not J.Finished(quest.id) then
+			local items, unknown = J.MissingRouteItems(quest)
 			if items[1] then
 				local names = {}
 				for i, item in ipairs(items) do
-					names[i] = item.name .. (item.count > 1 and (" (" .. J.ItemCount(item.itemID) .. "/" .. item.count .. ")") or "")
+					names[i] = item.name .. ((item.count > 1 and not unknown) and (" (" .. J.ItemCount(item.itemID) .. "/" .. item.count .. ")") or "")
 				end
 				local list = #names > 1 and (table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]) or names[1]
+				if unknown then
+					-- can't see their bags: say what to check, without calling it missing
+					local character = J.Character()
+					row.state, row.unsureItems = "have", items
+					row.text = "In the log. Needs the " .. list .. " in the bags: "
+						.. (character and character.party and "their Worth Preparing is too old to say if they have them"
+							or "log onto them once so Worth Preparing can check")
+					return row
+				end
 				row.state, row.routeItems = "missing", items
 				row.text = "Pick up the " .. list .. (items[1].place and (" in " .. items[1].place) or "") .. " before going in"
 				row.target = items[1].spot
@@ -298,6 +317,17 @@ local function evaluateQuest(quest, dungeonName, level)
 		return row
 	end
 	if J.PickupInside(quest, dungeonName) then
+		local carried = carriedStartItem(quest)
+		local bags = J.Character() and "their bags" or "your bags"
+		if carried and J.ObjectiveInside(quest, dungeonName) then
+			row.state, row.text = "have", "Open the " .. carried .. " in " .. bags .. " to start it"
+			return row
+		elseif carried then
+			row.state, row.afterID, row.afterDetails, row.afterKind = "after", quest.id, quest, "pickup"
+			row.afterTitle = "Open the " .. carried .. " in " .. bags
+			row.text = "After the run: open the " .. carried .. " in " .. bags .. " to start it"
+			return row
+		end
 		local item, source = startItem(quest)
 		row.state = "inside"
 		row.text = item and ("From " .. article(item) .. item .. source) or (quest.pickup and ("From " .. quest.pickup)) or "Picked up inside"

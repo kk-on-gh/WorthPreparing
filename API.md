@@ -121,7 +121,7 @@ A piece registered without `kind` (the 0.3 contract) is a section at order 500 t
 
 | Function | What it does |
 |---|---|
-| `API.RegisterTab(spec)` | A tab in the main window. `id`, `label`, `build(content)` once, `refresh()` while it shows, `addon`, `version`, `debug()` for `/wprep debug`. |
+| `API.RegisterTab(spec)` | A tab in the main window. `id`, `label`, `build(content)` once, `refresh()` while it shows, `addon`, `version`, `debug()` for `/wprep debug`, and `perCharacter = true` for a tab about one character (see Viewing another character). |
 | `API.RegisterOptions(spec)` | An options page. `id`, `label`, `build(page)` returning the height it used, `addon`. |
 | `API.RegisterChangelog(spec)` | Your patch notes in About. `id`, `label`, `addon`, `entries` (newest first, the shape of Worth Preparing's own). |
 | `API.RegisterTour(id, steps, intro)` | A tour. `id` like `"loot:intro"`. `intro = true` offers it once to people who already had Worth Preparing. |
@@ -132,9 +132,19 @@ A piece registered without `kind` (the 0.3 contract) is a section at order 500 t
 | `API.Refresh()` | A coalesced refresh of the whole window. |
 | `API.CurrentDungeons()` | The dungeons you're standing in (each wing for an instance with several), `{}` outside. |
 | `API.Dungeons()`, `API.SelectedDungeon()`, `API.SelectDungeon(name)`, `API.FindDungeon(query)` | The dungeon list and the one open in the Dungeons tab. |
-| `API.IsAroundLevel(name, level)`, `API.Verdict(name)` | Worth Preparing's "around my level" rule and its verdict for a dungeon. |
+| `API.IsAroundLevel(name, level)`, `API.Verdict(name, key)` | Worth Preparing's "around my level" rule and its verdict for a dungeon. `key` is optional: a saved character's key gives its verdict as of its last logout, and an unknown one gives `nil`. |
 | `API.DungeonArt(name)` | The Blizzard art Worth Preparing shows for a dungeon, or `nil`. |
 | `API.ChatAllowed()` | Worth Preparing's "Show messages in chat" option. Check it before printing. |
 | `API.ShowFullNames()` | Worth Preparing's "Show full character names" option (Options, Characters): `true` to show first name and surname, `false` for the first name alone (full when two share one). Read-only, safe in combat. |
 | `API.PlayerLevel()` | The player's level. |
 | `API.UI` | Worth Preparing's widgets and theme painters, so your frames match every theme. |
+
+## Viewing another character
+
+The main window has one "Viewing" picker, at the right end of the tab bar. It starts on the character you're playing each time the window opens. A Roster cell sets it too.
+
+- Register your tab with `perCharacter = true` and the picker shows on it. It's hidden on tabs without the flag.
+- `API.ViewingCharacter()` is `nil` while the picker is on the character playing. Otherwise it's a copy of `{ key, name, class, level, faction, updated }`: `key` is the character's GUID, the same key Worth Preparing stores it under; `class` is the file name (`"WARRIOR"`); `updated` is the time of its last logout. Changing it doesn't touch Worth Preparing.
+- Picking a character refreshes the window, so your tab's `refresh()` runs. Read `API.ViewingCharacter()` there; no event is needed.
+- Decide for yourself what follows the picker. Anything about the world right now (the Mini Panel, chat, what's in your bags) should stay with the character playing.
+- Check `API.ViewingCharacter` exists before using it; older versions don't have it, and ignore `perCharacter`.

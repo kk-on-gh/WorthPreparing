@@ -13,7 +13,7 @@ local FILTERS = {
 	{ value = "hidden", text = "Hidden dungeons" },
 }
 
-local pane, scroll, child, characterDropdown
+local pane, scroll, child
 local rows = {}
 
 -- ns.selectedDungeon: a name, nil (not chosen yet: suggest one) or false (nothing matched: none open)
@@ -249,9 +249,6 @@ function ns.RefreshDungeonList()
 	local selected = ns.SelectedDungeon()
 	local viewing = ns.ViewingCharacter()
 	local level = viewing and viewing.level or ns.PlayerLevel()
-	if characterDropdown then
-		characterDropdown:Refresh()
-	end
 	local shown, y = 0, 0
 	local pinned
 	noneLabel:Hide()
@@ -330,30 +327,9 @@ function ns.BuildDungeonList(parent)
 		ns.RefreshAll()
 	end, 140, 22)
 	filter:SetPoint("TOPLEFT", 0, -2)
+	filter:SetPoint("RIGHT", parent, "RIGHT", 0, 0)
 	ns.AttachHookTooltip(filter, "Which dungeons to list.\n\nRight-click a dungeon to hide it for this character. Hidden ones only show under \"Hidden dungeons\" and in searches.\n\nA dungeon you open from elsewhere (the Roster, Guide Me) that doesn't fit shows at the bottom, under \"Open, not in this filter\", until you change the filter.")
 
-	characterDropdown = ns.CreateDropdown(parent, function()
-		local options = {}
-		for _, snapshot in ipairs(ns.Characters.List()) do
-			local r, g, b = ns.Characters.ClassColor(snapshot)
-			options[#options + 1] = { value = snapshot.key,
-				text = ns.ColorText(ns.Characters.Name(snapshot), { r, g, b }) .. " (" .. tostring(snapshot.level or "?") .. ")" }
-		end
-		if #options == 0 then
-			options[1] = { value = "", text = UnitName("player") or "You" }
-		end
-		return options
-	end, function(value)
-		local current = ns.viewingKey or ns.Characters.CurrentKey() or ""
-		return value == current
-	end, function(value)
-		ns.openedElsewhere = false
-		ns.SetViewing(value ~= "" and value or nil)
-	end, 140, 22)
-	characterDropdown:SetPoint("LEFT", filter, "RIGHT", 4, 0)
-	characterDropdown:SetPoint("RIGHT", parent, "RIGHT", 0, 0)
-	ns.AttachHookTooltip(characterDropdown, "Whose quests to show. Goes back to the character you're playing each time the window opens.\n\nOther characters are as of their last logout; the Roster tab shows them all side by side.")
-	ns.RegisterTourTarget("dungeons.character", characterDropdown)
 
 	local box = CreateFrame("Frame", nil, parent, "BackdropTemplate")
 	local search = ns.CreateSearchBox(parent, "Search all dungeons, quests or short names (bfd, zf)", function(text)
