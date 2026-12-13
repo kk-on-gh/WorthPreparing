@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.2] - 2026-12-12
+
+### Added
+- Add-ons made for Worth Preparing, like Worth Preparing: Loot, can tell which Scarlet Monastery wing you're in.
+
+### Fixed
+- In Scarlet Monastery, the Dungeons tab opens the wing you're in once it's known (from the room you're in, what you're fighting or the door you came through), instead of the Graveyard or the last wing you looked at.
+
 ## [0.5.1] - 2026-12-06
 
 ### Added

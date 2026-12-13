@@ -109,6 +109,9 @@ local function dungeonSection(out)
 	end
 	line(out, "Instance: ", okInstance and (tostring(name) .. " / " .. tostring(instanceType) .. " / " .. tostring(instanceID)) or "?",
 		"  matches: ", #matches > 0 and table.concat(matches, ", ") or "none")
+	if #matches > 1 then
+		line(out, "DungeonJournal location: ", tostring(ns.Journal.DescribeLocation()))
+	end
 end
 
 local function questLogSection(out)

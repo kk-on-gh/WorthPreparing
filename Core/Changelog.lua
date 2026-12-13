@@ -3,6 +3,17 @@ local ns = WorthPreparing
 -- mirrors CHANGELOG.md, newest first. the game can't read that file
 ns.CHANGELOG = {
 	{
+		version = "0.5.2", date = "2026-12-12", shipped = true,
+		sections = {
+			{ heading = "Added", items = {
+				"Add-ons made for Worth Preparing, like Worth Preparing: Loot, can tell which Scarlet Monastery wing you're in.",
+			}},
+			{ heading = "Fixed", items = {
+				"In Scarlet Monastery, the Dungeons tab opens the wing you're in once it's known (from the room you're in, what you're fighting or the door you came through), instead of the Graveyard or the last wing you looked at.",
+			}},
+		},
+	},
+	{
 		version = "0.5.1", date = "2026-12-06", shipped = true,
 		sections = {
 			{ heading = "Added", items = {

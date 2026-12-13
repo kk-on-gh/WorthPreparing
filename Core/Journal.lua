@@ -1076,5 +1076,37 @@ function J.DungeonsForInstance()
 			matches[#matches + 1] = dungeon
 		end
 	end
+	-- several wings: the one FDJ places you in goes first
+	if #matches > 1 then
+		local here = call("CurrentDungeon")
+		for i, dungeon in ipairs(matches) do
+			if dungeon.name == here then
+				table.insert(matches, 1, table.remove(matches, i))
+				break
+			end
+		end
+	end
 	return matches, name
+end
+
+-- the Scarlet Monastery wing you're in, only when FDJ is sure (room name, or remembered this visit); second value: in SM
+function J.SureWing()
+	local t = fdj()
+	if not (t and type(t.InScarletMonastery) == "function" and type(t.ResolveScarletWing) == "function") then
+		return nil
+	end
+	local okIn, inside = pcall(t.InScarletMonastery)
+	if not okIn or not inside then
+		return nil
+	end
+	local ok, wing, _, certain = pcall(t.ResolveScarletWing)
+	if ok and certain and type(wing) == "string" and J.Find(wing) then
+		return wing, true
+	end
+	return nil, true
+end
+
+-- FDJ's own read of where you are, for the debug report
+function J.DescribeLocation()
+	return (call("DescribeLocation"))
 end

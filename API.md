@@ -130,7 +130,8 @@ A piece registered without `kind` (the 0.3 contract) is a section at order 500 t
 | `API.ShowTab(id)` | Opens a main window tab. |
 | `API.RefreshGuideWindow()`, `API.ShowGuideWindow()` | Redraws the Mini Panel soon, or brings it back after the player closed it. |
 | `API.Refresh()` | A coalesced refresh of the whole window. |
-| `API.CurrentDungeons()` | The dungeons you're standing in (each wing for an instance with several), `{}` outside. |
+| `API.CurrentDungeons()` | The dungeons you're standing in (each wing for an instance with several, the one you're most likely in first), `{}` outside. |
+| `API.CurrentWing()` | The wing you're in, only when it's known for sure (Scarlet Monastery, from the room you're in or the door you came through), else `nil`. Check it exists before calling: Worth Preparing 0.5.1 and older don't have it. |
 | `API.Dungeons()`, `API.SelectedDungeon()`, `API.SelectDungeon(name)`, `API.FindDungeon(query)` | The dungeon list and the one open in the Dungeons tab. |
 | `API.IsAroundLevel(name, level)`, `API.Verdict(name, key)` | Worth Preparing's "around my level" rule and its verdict for a dungeon. `key` is optional: a saved character's key gives its verdict as of its last logout, and an unknown one gives `nil`. |
 | `API.DungeonArt(name)` | The Blizzard art Worth Preparing shows for a dungeon, or `nil`. |

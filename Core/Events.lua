@@ -5,6 +5,8 @@ frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+frame:RegisterEvent("ZONE_CHANGED")
+frame:RegisterEvent("ZONE_CHANGED_INDOORS")
 frame:RegisterEvent("QUEST_LOG_UPDATE")
 frame:RegisterEvent("QUEST_ACCEPTED")
 frame:RegisterEvent("QUEST_TURNED_IN")
@@ -16,6 +18,29 @@ frame:RegisterEvent("BAG_UPDATE_DELAYED")
 
 local lastInstance
 local lastCarried
+local lastWing
+local wingTicker
+
+-- open the wing you're in once it's known; a dungeon picked by hand stays until the wing changes
+local function followWing()
+	local wing, inside = ns.Journal.SureWing()
+	-- FDJ can learn the wing from what you fight, with no room change: recheck until it knows
+	local waiting = inside and not wing
+	if waiting and not wingTicker then
+		wingTicker = C_Timer.NewTicker(3, function() pcall(followWing) end)
+	elseif not waiting and wingTicker then
+		wingTicker:Cancel()
+		wingTicker = nil
+	end
+	if wing == lastWing then
+		return
+	end
+	lastWing = wing
+	if wing and ns.selectedDungeon ~= wing then
+		ns.Debug.Log("wing", "in " .. wing .. ", opened it")
+		ns.SelectDungeon(wing)
+	end
+end
 
 function ns.PrintVerdict(dungeon)
 	local result = ns.Readiness.Evaluate(dungeon)
@@ -176,11 +201,17 @@ frame:SetScript("OnEvent", function(_, event, arg1)
 		return
 	end
 
+	if event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS" then
+		pcall(followWing)
+		return
+	end
+
 	if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
 		if event == "PLAYER_ENTERING_WORLD" then
 			C_Timer.After(2, function() pcall(ns.Party.GroupChanged) end)
 		end
 		C_Timer.After(3, function()
+			pcall(followWing)
 			local ok, err = pcall(announceInstance)
 			if not ok then
 				ns.Print("Dungeon check failed: " .. tostring(err))

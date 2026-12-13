@@ -190,6 +190,11 @@ function API.CurrentDungeons()
 	return names
 end
 
+-- the wing you're in, only when it's known for sure (Scarlet Monastery), else nil
+function API.CurrentWing()
+	return (ns.Journal.SureWing())
+end
+
 -- About and the tours, for add-ons (UI/About.lua, UI/Tour.lua) ----------------------------------------
 
 -- spec: id (short, used in keys), label (e.g. "Loot", shown before its versions), addon (folder name),
