@@ -680,6 +680,126 @@ local function objectives(questID)
 	return ok and type(list) == "table" and list or {}
 end
 
+-- what's still to do on a quest in your log, as the game words it ("0/1 Vorrel's Wedding Ring"); nil when it can't say
+function J.OpenObjectives(questID)
+	if ctx then
+		return nil
+	end
+	local open = {}
+	for _, o in ipairs(objectives(questID)) do
+		if type(o) == "table" and not o.finished and type(o.text) == "string" and o.text ~= "" then
+			open[#open + 1] = o.text
+		end
+	end
+	return open[1] and open or nil
+end
+
+local function bossIn(text, dungeon)
+	local lower = text:lower()
+	for _, boss in ipairs(dungeon and dungeon.page.bosses or {}) do
+		local name = type(boss) == "table" and boss.name
+		if type(name) == "string" and name ~= "" and lower:find(name:lower(), 1, true) then
+			return name .. " slain"
+		end
+	end
+end
+
+-- the quest item an objective names (longest match, so "Kor Gem" can't take "Purified Kor Gem")
+local function itemIn(text, items)
+	local lower, best = text:lower(), nil
+	for _, item in ipairs(items) do
+		local name = type(item) == "table" and item[2]
+		if type(name) == "string" and name ~= "" and lower:find(name:lower(), 1, true) and (not best or #name > #best[2]) then
+			best = item
+		end
+	end
+	return best
+end
+
+-- an item's source is this dungeon: marked so, its source text names it (not its entrance), or it drops there
+local function itemFrom(item, dungeon)
+	if item.dungeon then
+		return item.dungeon == dungeon.name
+	end
+	local source = type(item[4]) == "string" and item[4]:lower()
+	if source and not (source:find("outside", 1, true) or source:find("near ", 1, true) or source:find("entrance", 1, true)) then
+		local base = (dungeon.name:match("^(.-):") or dungeon.name):lower():gsub("^the ", "")
+		if source:find(base, 1, true) then
+			return true
+		end
+	end
+	local id = tonumber(item[1])
+	for _, boss in ipairs(id and dungeon.page.bosses or {}) do
+		for _, loot in ipairs(type(boss) == "table" and boss.loot or {}) do
+			if type(loot) == "table" and tonumber(loot[1]) == id then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function partIn(text, dungeon, items)
+	local boss = bossIn(text, dungeon)
+	if boss then
+		return boss
+	end
+	local item = itemIn(text, items)
+	return item and itemFrom(item, dungeon) and item[2] or nil
+end
+
+-- a quest whose work is spread over several dungeons or wings (Into The Scarlet Monastery, The Test of
+-- Righteousness): every objective of this one is done. logID/details: the quest or chain step in the log.
+-- Returns what's done here and the dungeons still left, or nil. Your own character only: snapshots keep no objectives
+function J.PartDoneHere(quest, dungeonName, logID, details)
+	if ctx then
+		return nil
+	end
+	local others = {}
+	for _, d in ipairs(J.Dungeons()) do
+		if d.name ~= dungeonName then
+			for _, q in ipairs(d.page.quests or {}) do
+				if type(q) == "table" and q.id == quest.id then
+					others[#others + 1] = d
+					break
+				end
+			end
+		end
+	end
+	local here = others[1] and J.Find(dungeonName)
+	if not here then
+		return nil
+	end
+	local items = type(details) == "table" and type(details.requiredItems) == "table" and details.requiredItems or {}
+	local list = objectives(logID or quest.id)
+	-- what this dungeon's objectives say: parts done, or nil when one is open or none are its
+	local function partsDone(dungeon)
+		local done = {}
+		for _, o in ipairs(list) do
+			local part = partIn(type(o) == "table" and type(o.text) == "string" and o.text or "", dungeon, items)
+			if part then
+				if not o.finished then
+					return nil
+				end
+				done[#done + 1] = part
+			end
+		end
+		return done[1] and done or nil
+	end
+	local done = partsDone(here)
+	if not done then
+		return nil
+	end
+	-- a dungeon that lists the quest is left unless its parts are all done, so none is left out
+	local left = {}
+	for _, d in ipairs(others) do
+		if not partsDone(d) then
+			left[#left + 1] = d.name
+		end
+	end
+	return done, left
+end
+
 -- the heading your quest log files a quest under ("Hillsbrad Foothills"), your own character only
 function J.LogHeader(questID)
 	if not (C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo) then

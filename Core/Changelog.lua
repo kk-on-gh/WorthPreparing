@@ -3,6 +3,15 @@ local ns = WorthPreparing
 -- mirrors CHANGELOG.md, newest first. the game can't read that file
 ns.CHANGELOG = {
 	{
+		version = "0.5.4", date = "2026-12-12", shipped = true,
+		sections = {
+			{ heading = "Fixed", items = {
+				"A dungeon you've done your part of no longer says Ready just because a quest spread over several dungeons is still in your log: a cleared Scarlet Monastery wing with Into The Scarlet Monastery or In the Name of the Light, or The Test of Righteousness and Materials of Significance for Paladins. The quest's row says what's done there and where the rest is (for the character you're playing).",
+				"After the run rows for a quest you're partway through say what's still to do, as your quest log words it (\"0/1 Vorrel's Wedding Ring, then turn in to Monika Sengutz\"), instead of the quest's summary, which could read as if you already had the item.",
+			}},
+		},
+	},
+	{
 		version = "0.5.3", date = "2026-12-12", shipped = true,
 		sections = {
 			{ heading = "Fixed", items = {

@@ -114,7 +114,13 @@ local function pointAfter(row, quest, id, details, name)
 		row.text = "After the run: turn in " .. name .. (details.turnin and (" to " .. details.turnin) or "")
 		row.target = J.TurnInSpot(details, id)
 	elseif J.InLog(id) then
-		row.text = "After the run: " .. name .. (details.objective and (": " .. details.objective) or "")
+		local open = J.OpenObjectives(id)
+		if open then
+			row.text = "After the run: " .. name .. ": " .. table.concat(open, ", ")
+				.. (details.turnin and (", then turn in to " .. details.turnin) or "")
+		else
+			row.text = "After the run: " .. name .. (details.objective and (": " .. details.objective) or "")
+		end
 		row.target = J.ObjectiveSpot(details)
 		row.questWaypoint, row.poiMaps = id, {}
 		-- last resort when nothing marks the objective ("bring these to Nogg"): where it's handed in
@@ -158,6 +164,23 @@ local function afterRow(row, quest, chain, insideAt)
 	return pointAfter(row, quest, quest.id, quest, quest.name)
 end
 
+-- a quest spread over several dungeons whose part here is done: says so, and where the rest is
+local function partDoneRow(row, quest, dungeonName, logID, details)
+	local done, left = J.PartDoneHere(quest, dungeonName, logID, details)
+	if not done then
+		return false
+	end
+	local base = dungeonName:match("^(.-):")
+	local names = {}
+	for i, name in ipairs(left) do
+		local wing = base and name:match("^(.-):") == base and name:match(":%s*(.+)$")
+		names[i] = wing and ("the " .. wing) or name:gsub("^The ", "the ")
+	end
+	row.state = "dungeondone"
+	row.text = "Done here: " .. table.concat(done, ", ") .. (names[1] and (". The rest is in " .. table.concat(names, " and ")) or "")
+	return true
+end
+
 local function evaluateQuest(quest, dungeonName, level)
 	local row = { quest = quest, name = quest.name, level = quest.level, requires = quest.requires }
 
@@ -185,6 +208,9 @@ local function evaluateQuest(quest, dungeonName, level)
 		end
 		if pastDungeon then
 			return afterRow(row, quest, chain, insideAt)
+		end
+		if partDoneRow(row, quest, dungeonName, quest.id, quest) then
+			return row
 		end
 		-- picked up inside, and what's left of it is out in the world: the run is behind you
 		if not J.Character() and not J.Finished(quest.id) and J.PickupInside(quest, dungeonName) then
@@ -249,6 +275,9 @@ local function evaluateQuest(quest, dungeonName, level)
 				row.thenText = "Then: " .. quest.name .. (quest.pickup and (", from " .. quest.pickup) or "")
 			end
 			if J.ObjectiveInside(details, dungeonName) then
+				if partDoneRow(row, quest, dungeonName, step.id, details) then
+					return row
+				end
 				if not turnInRow(row, step.id, details, dungeonName, stepName(step)) then
 					row.state, row.text = "have", "In your log: " .. stepName(step)
 				end
