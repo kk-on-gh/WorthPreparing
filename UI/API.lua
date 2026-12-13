@@ -195,6 +195,21 @@ function API.CurrentWing()
 	return (ns.Journal.SureWing())
 end
 
+-- fn(wing) each time the wing you're in becomes known or changes (entering, a room change, or found later)
+function API.RegisterWingChanged(id, fn)
+	if type(id) ~= "string" or type(fn) ~= "function" then
+		error("WorthPreparing.API.RegisterWingChanged: needs id and a function", 2)
+	end
+	for _, entry in ipairs(ns.wingListeners) do
+		if entry.id == id then
+			entry.fn = fn
+			return true
+		end
+	end
+	ns.wingListeners[#ns.wingListeners + 1] = { id = id, fn = fn }
+	return true
+end
+
 -- About and the tours, for add-ons (UI/About.lua, UI/Tour.lua) ----------------------------------------
 
 -- spec: id (short, used in keys), label (e.g. "Loot", shown before its versions), addon (folder name),

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.3] - 2026-12-12
+
+### Fixed
+- Add-ons made for Worth Preparing, like Loot and Runs, are told as soon as it works out which Scarlet Monastery wing you're in, so going through a door it hadn't seen before no longer leaves them on the last wing.
+
 ## [0.5.2] - 2026-12-12
 
 ### Added

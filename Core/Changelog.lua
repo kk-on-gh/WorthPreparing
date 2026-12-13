@@ -3,6 +3,14 @@ local ns = WorthPreparing
 -- mirrors CHANGELOG.md, newest first. the game can't read that file
 ns.CHANGELOG = {
 	{
+		version = "0.5.3", date = "2026-12-12", shipped = true,
+		sections = {
+			{ heading = "Fixed", items = {
+				"Add-ons made for Worth Preparing, like Loot and Runs, are told as soon as it works out which Scarlet Monastery wing you're in, so going through a door it hadn't seen before no longer leaves them on the last wing.",
+			}},
+		},
+	},
+	{
 		version = "0.5.2", date = "2026-12-12", shipped = true,
 		sections = {
 			{ heading = "Added", items = {

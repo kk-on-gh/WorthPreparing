@@ -20,6 +20,7 @@ local lastInstance
 local lastCarried
 local lastWing
 local wingTicker
+ns.wingListeners = {} -- { id, fn }, from API.RegisterWingChanged
 
 -- open the wing you're in once it's known; a dungeon picked by hand stays until the wing changes
 local function followWing()
@@ -36,9 +37,18 @@ local function followWing()
 		return
 	end
 	lastWing = wing
-	if wing and ns.selectedDungeon ~= wing then
+	if not wing then
+		return
+	end
+	if ns.selectedDungeon ~= wing then
 		ns.Debug.Log("wing", "in " .. wing .. ", opened it")
 		ns.SelectDungeon(wing)
+	end
+	for _, entry in ipairs(ns.wingListeners) do
+		local ok, err = pcall(entry.fn, wing)
+		if not ok then
+			ns.Debug.Log("wing", entry.id .. " failed: " .. tostring(err))
+		end
 	end
 end
 
