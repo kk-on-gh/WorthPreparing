@@ -182,7 +182,8 @@ local function partDoneRow(row, quest, dungeonName, logID, details)
 end
 
 local function evaluateQuest(quest, dungeonName, level)
-	local row = { quest = quest, name = quest.name, level = quest.level, requires = quest.requires }
+	local row = { quest = quest, name = quest.name, level = quest.level, requires = quest.requires,
+		attunement = quest.attuneFrom ~= nil or nil }
 
 	if J.TurnedIn(quest.id) then
 		for _, follow in ipairs(J.FollowUps(quest)) do
@@ -202,6 +203,19 @@ local function evaluateQuest(quest, dungeonName, level)
 	end
 	local pastDungeon = inside ~= nil and insideStepDone(inside, dungeonName)
 
+	-- an attunement counts once it's handed in, not while it's in the log
+	if quest.attuneFrom and J.InLog(quest.id) then
+		row.state = "missing"
+		if J.Finished(quest.id) then
+			row.text = "Turn it in" .. (quest.turnin and (" to " .. quest.turnin) or "") .. " to be let in"
+			row.target = J.TurnInSpot(quest, quest.id)
+		else
+			row.text = "In your log. Finish it in " .. quest.attuneFrom .. (quest.objective and (": " .. quest.objective) or "")
+			local from = J.Find(quest.attuneFrom)
+			row.target = J.ObjectiveSpot(quest) or (from and J.EntranceSpot(from))
+		end
+		return row
+	end
 	if J.InLog(quest.id) then
 		if turnInRow(row, quest.id, quest, dungeonName) then
 			return row

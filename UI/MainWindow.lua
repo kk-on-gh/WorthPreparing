@@ -214,7 +214,7 @@ end
 
 local function tabList()
 	local list = {
-		{ id = "dungeons", label = "Dungeons", build = createDungeonsContent, perCharacter = true },
+		{ id = "dungeons", label = "Dungeons & Raids", build = createDungeonsContent, perCharacter = true },
 		{ id = "roster", label = "Roster", build = function(c) ns.BuildRosterPanel(c) end },
 		{ id = "party", label = "Party", build = function(c) ns.BuildPartyPanel(c) end },
 	}

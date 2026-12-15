@@ -151,7 +151,7 @@ end
 
 local function currentPlace()
 	local ok, name, instanceType = pcall(GetInstanceInfo)
-	return ok and instanceType == "party" and name or nil
+	return ok and (instanceType == "party" or instanceType == "raid") and name or nil
 end
 
 -- an add-on's error shows once, then that panel stays out of the window
@@ -228,8 +228,9 @@ end
 -- the height the text needs at the window's current width (wrapping included)
 local function contentHeight()
 	local travelH = (frame.travel:GetText() or "") ~= "" and (frame.travel:GetStringHeight() + 4) or 0
+	local countsH = (frame.counts:GetText() or "") ~= "" and (frame.counts:GetStringHeight() + 3) or 0
 	return 44 + frame.progress:GetStringHeight() + 5 + frame.next:GetStringHeight() + 4
-		+ frame.where:GetStringHeight() + travelH + 46
+		+ countsH + frame.where:GetStringHeight() + travelH + 46
 end
 
 -- bottom-right corner: drag to resize, remembered; never smaller than its text
@@ -320,6 +321,14 @@ local function whereLine()
 	return table.concat(parts, "  \194\183  ")
 end
 
+-- one line per objective left; "where" sits under them, or under the title when there are none
+local function setCounts(lines)
+	frame.counts:SetText(lines and table.concat(lines, "\n") or "")
+	frame.where:ClearAllPoints()
+	frame.where:SetPoint("TOPLEFT", lines and frame.counts or frame.next, "BOTTOMLEFT", 0, lines and -3 or -4)
+	frame.where:SetPoint("RIGHT", -18, 0)
+end
+
 -- Shortest Path Forever's own words for the travel ahead ("Take the flight path to ..."), when it's
 -- routing this guide and there's more to it than the last walk
 local function travelLine()
@@ -337,6 +346,42 @@ local function travelLine()
 		return (tostring(text):gsub("%.$", ""))
 	end
 	return "Now: " .. clean(legs[1].text) .. (type(legs[2].text) == "string" and ("\nThen: " .. clean(legs[2].text)) or "")
+end
+
+local MARK_DONE = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12|t "
+local MARK_OPEN = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:12|t "
+
+-- the quest's objective, each part with your progress, where it's handed in and any note on the spot
+local function stopTooltip(self)
+	local plan = ns.Guide.Plan()
+	local stop = plan and plan.stops[1]
+	if not stop or ns.Guide.Paused() or frame.owner then
+		return
+	end
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	GameTooltip:SetText(ns.Clean(stop.title), 1, 1, 1, 1, true)
+	local details = ns.Guide.StopDetails(stop)
+	if details and type(details.objective) == "string" then
+		GameTooltip:AddLine(ns.Clean(details.objective), 1, 0.82, 0, true)
+	end
+	local list = stop.questID and stop.kind ~= "pickup" and ns.Journal.Objectives(stop.questID)
+	if list then
+		GameTooltip:AddLine(" ")
+		for _, o in ipairs(list) do
+			if o.done then
+				GameTooltip:AddLine(MARK_DONE .. o.text, 0.55, 0.55, 0.55, true)
+			else
+				GameTooltip:AddLine(MARK_OPEN .. o.text, 1, 1, 1, true)
+			end
+		end
+	end
+	if details and type(details.turnin) == "string" and stop.kind ~= "turnin" then
+		GameTooltip:AddLine("Ends: " .. ns.Clean(details.turnin), 0.8, 0.8, 0.8, true)
+	end
+	if type(stop.spot.detail) == "string" and stop.spot.detail ~= "" then
+		GameTooltip:AddLine(ns.Clean(stop.spot.detail), 0.7, 0.7, 0.7, true)
+	end
+	GameTooltip:Show()
 end
 
 local function build()
@@ -372,10 +417,29 @@ local function build()
 	frame.next:SetPoint("RIGHT", -18, 0)
 	frame.next:SetWordWrap(true)
 
+	frame.counts = ns.CreateLabel(frame, "", "GameFontHighlightSmall")
+	frame.counts:SetPoint("TOPLEFT", frame.next, "BOTTOMLEFT", 0, -3)
+	frame.counts:SetPoint("RIGHT", -18, 0)
+	frame.counts:SetWordWrap(true)
+	frame.counts:SetTextColor(1, 0.82, 0)
+
 	frame.where = ns.CreateLabel(frame, "", "GameFontHighlightSmall")
 	frame.where:SetPoint("TOPLEFT", frame.next, "BOTTOMLEFT", 0, -4)
 	frame.where:SetPoint("RIGHT", -18, 0)
 	frame.where:SetWordWrap(true)
+
+	-- hover over the stop for its details; clicks pass through so the window still drags
+	frame.hover = CreateFrame("Frame", nil, frame)
+	frame.hover:SetPoint("TOPLEFT", iconHolder, "TOPLEFT", 0, 0)
+	frame.hover:SetPoint("BOTTOMRIGHT", frame.where, "BOTTOMRIGHT", 0, 0)
+	if frame.hover.SetMouseClickEnabled then
+		frame.hover:SetMouseMotionEnabled(true)
+		frame.hover:SetMouseClickEnabled(false)
+	else
+		frame.hover:EnableMouse(true)
+	end
+	frame.hover:SetScript("OnEnter", stopTooltip)
+	frame.hover:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
 	frame.travel = ns.CreateLabel(frame, "", "GameFontHighlightSmall")
 	frame.travel:SetPoint("TOPLEFT", frame.where, "BOTTOMLEFT", 0, -4)
@@ -398,12 +462,12 @@ local function build()
 			ns.SelectDungeonsTab()
 			ns.SelectDungeon(name)
 		end
-	end, "Opens this dungeon in Worth Preparing.")
+	end, "Opens it in Worth Preparing.")
 	frame.open:SetPoint("LEFT", frame.map, "RIGHT", 6, 0)
 
 	frame.stop = ns.CreateButton(frame, "Stop", 56, 20, function()
 		ns.Guide.Stop()
-	end, "Stops Guide Me. Start it again from the dungeon's page.")
+	end, "Stops Guide Me. Start it again from its page.")
 	frame.stop:SetPoint("BOTTOMRIGHT", -24, 14)
 
 	frame.skip = ns.CreateButton(frame, "Skip", 56, 20, function()
@@ -494,7 +558,7 @@ local function hide()
 	end
 end
 
-local GUIDE_PARTS = { "progress", "iconHolder", "next", "where", "travel", "map", "open", "stop", "skip", "undo" }
+local GUIDE_PARTS = { "progress", "iconHolder", "next", "counts", "where", "hover", "travel", "map", "open", "stop", "skip", "undo" }
 
 local function showGuideParts(shown)
 	for _, key in ipairs(GUIDE_PARTS) do
@@ -719,6 +783,7 @@ function ns.RefreshGuideWindow()
 		frame.progress:SetText("Paused")
 		frame.next:SetText("You're in " .. ns.Guide.PausedIn() .. ". It carries on when you come out.")
 		setColor(frame.next, C.inside)
+		setCounts(nil)
 		frame.where:SetText("")
 		frame.travel:SetText("")
 		frame.map:Hide()
@@ -727,6 +792,7 @@ function ns.RefreshGuideWindow()
 		frame.progress:SetText("")
 		frame.next:SetText("Planning the route...")
 		setColor(frame.next, { 1, 1, 1 })
+		setCounts(nil)
 		frame.where:SetText("")
 		frame.travel:SetText("")
 		frame.map:Hide()
@@ -746,6 +812,7 @@ function ns.RefreshGuideWindow()
 			frame.next:SetText(ns.Clean(stop.title))
 			setColor(frame.next, { 1, 1, 1 })
 		end
+		setCounts(ns.Guide.StopCounts(stop))
 		frame.where:SetText(whereLine())
 		frame.travel:SetText(stop.arrive and "" or travelLine())
 		frame.map:Show()
@@ -756,6 +823,9 @@ function ns.RefreshGuideWindow()
 	frame.undo:SetShown(progress ~= nil and progress.skipped > 0)
 	frame.progress:SetPoint("RIGHT", frame.undo:IsShown() and frame.undo or frame, frame.undo:IsShown() and "LEFT" or "RIGHT",
 		frame.undo:IsShown() and -6 or -18, 0)
+	if GameTooltip:IsOwned(frame.hover) then
+		stopTooltip(frame.hover)
+	end
 	-- your size, taller only if the text needs it
 	local wantW, wantH = savedSize()
 	setSize(frame:GetWidth() or wantW, math.max(wantH, contentHeight()))
@@ -807,7 +877,7 @@ function ns.ShowGuideWindow()
 			ns.RefreshGuideWindow()
 			return
 		end
-		ns.Print("Guide Me isn't running. Start it from a dungeon's page.")
+		ns.Print("Guide Me isn't running. Start it from a dungeon or raid's page.")
 		return
 	end
 	dismissed = nil

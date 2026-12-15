@@ -101,8 +101,7 @@ local function workGoals(row)
 end
 
 local function goalTitle(row, goal)
-	local progress = (goal.need and goal.need > 1) and (" (" .. (goal.have or 0) .. "/" .. goal.need .. ")") or ""
-	return row.name .. ": " .. goal.name .. progress
+	return row.name .. ": " .. goal.name
 end
 
 -- the stops to visit, with "after" naming the stop that must come first, and the stop that ends the trip
@@ -170,7 +169,7 @@ local function buildStops(dungeon)
 			if goals then
 				for _, goal in ipairs(goals) do
 					prev = add({ key = "g" .. goal.key, spot = goal.spot, title = goalTitle(row, goal), row = row, questID = firstID,
-						kind = goal.item and "item" or objectiveKind(firstID, J.StepDetails(firstID)) })
+						goal = goal, kind = goal.item and "item" or objectiveKind(firstID, J.StepDetails(firstID)) })
 				end
 			else
 				local target = row.target or poi or handIn
@@ -578,6 +577,41 @@ function G.Plan()
 		return nil
 	end
 	return { stops = routeList(), total = plan.total, refined = plan.refined }
+end
+
+-- what's left to do at a stop, as the game words it ("Altered Snapjaw Shell: 3/8"); nil for pickups and hand-ins
+function G.StopCounts(stop)
+	if not (stop and stop.questID) or stop.arrive then
+		return nil
+	end
+	local goal = stop.goal
+	if goal then
+		for _, o in ipairs(J.Objectives(stop.questID) or {}) do
+			if o.text:find(goal.name, 1, true) then
+				return not o.done and { o.text } or nil
+			end
+		end
+		return (goal.need and goal.need > 1 and not goal.done) and { goal.name .. ": " .. (goal.have or 0) .. "/" .. goal.need } or nil
+	end
+	if stop.kind ~= "objective" and stop.kind ~= "kill" then
+		return nil
+	end
+	return J.OpenObjectives(stop.questID)
+end
+
+-- the journal's details for a stop's quest (the dungeon quest, the step after it, or a chain step)
+function G.StopDetails(stop)
+	local row = stop and stop.row
+	if not (stop and stop.questID) then
+		return nil
+	end
+	if row and row.quest and row.quest.id == stop.questID then
+		return row.quest
+	end
+	if row and row.afterID == stop.questID and type(row.afterDetails) == "table" then
+		return row.afterDetails
+	end
+	return J.StepDetails(stop.questID)
 end
 
 -- the route number of a quest's first stop

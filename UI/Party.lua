@@ -12,7 +12,7 @@ local ACTIONABLE = { missing = true, ready = true, turnin = true, after = true }
 
 local DUNGEON_FILTERS = {
 	{ value = "act", text = "Ones the group can act on" },
-	{ value = "all", text = "All dungeons" },
+	{ value = "all", text = "All dungeons and raids" },
 }
 local RAID_FILTERS = {
 	{ value = "group", text = "My subgroup" },
@@ -580,8 +580,8 @@ function ns.BuildPartyPanel(parent)
 			ns.RefreshAll()
 		end, 190, 22)
 	dungeonFilter:SetPoint("LEFT", shareLabel, "RIGHT", 16, 0)
-	ns.AttachHookTooltip(dungeonFilter, "Which dungeons to list: only the ones someone here can do something about, or every one.\n\n"
-		.. "A dungeon stays out of both when everyone here hid it on their Dungeons tab.")
+	ns.AttachHookTooltip(dungeonFilter, "Which dungeons and raids to list: only the ones someone here can do something about, or every one.\n\n"
+		.. "One stays out of both when everyone here hid it on their Dungeons & Raids tab.")
 
 	raidFilter = ns.CreateDropdown(parent, RAID_FILTERS,
 		function(value) return (settings.partyWholeRaid and "raid" or "group") == value end,

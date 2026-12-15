@@ -18,13 +18,13 @@ ns.TOURS = {
 		},
 		{
 			tab = "dungeons", target = "dungeons.list", side = "right", also = "dungeons.filter", alsoSide = "right",
-			title = "Every dungeon, one verdict",
-			text = "Each dungeon says where you stand at a glance: Ready, how many quests you're missing, Too low, Continued (a chain carries on after the run) or Done.\n\nThe dropdown picks which dungeons to list: around your level, the ones you're ready for, ones with quests to get, ones with a class quest for you, the ones you've finished, or all of them. The search box below it finds any dungeon by name, short name (bfd, zf) or one of its quests.",
+			title = "Every dungeon and raid, one verdict",
+			text = "Each one says where you stand at a glance: Ready, how many quests you're missing, Too low, Continued (a chain carries on after the run) or Done. Raids are listed after the dungeons.\n\nThe dropdown picks which to list: around your level, the ones you're ready for, ones with quests to get, ones with a class quest for you, the ones you've finished, or all of them. The search box below it finds any of them by name, short name (bfd, zf) or one of its quests.",
 		},
 		{
 			tab = "dungeons", target = "dungeons.verdict", side = "below", hook = "showcase",
 			title = "Are you ready?",
-			text = "The dungeon you pick shows its simple verdict here in big, colored text.",
+			text = "The one you pick shows its simple verdict here in big, colored text.",
 		},
 		{
 			tab = "dungeons", target = "dungeons.quests", side = "left",
@@ -34,7 +34,7 @@ ns.TOURS = {
 		{
 			tab = "dungeons", target = "dungeons.guide", side = "below",
 			title = "Guide Me",
-			text = "Plans the whole trip: every quest you still need, each chain's later steps in order, then the dungeon's entrance. It pauses while you're inside, and after the run it takes you to the turn-ins and any chain steps that carry on outside.\n\nWith Shortest Path Forever or TomTom, it plots every stop and guides you along. The Mini Panel, a small window, shows the next stop, and Skip leaves out one you don't want.",
+			text = "Plans the whole trip: every quest you still need, each chain's later steps in order, then the entrance. It pauses while you're inside, and after the run it takes you to the turn-ins and any chain steps that carry on outside.\n\nWith Shortest Path Forever or TomTom, it plots every stop and guides you along. The Mini Panel, a small window, shows the next stop, and Skip leaves out one you don't want.",
 		},
 		{
 			tab = "dungeons", target = "viewing", side = "below",
@@ -45,7 +45,7 @@ ns.TOURS = {
 		{
 			tab = "roster", target = "roster.grid", side = "center",
 			title = "Roster",
-			text = "Every character against every dungeon, side by side: who's ready, who's missing what, who has turn-ins waiting.\n\nHover a cell for the details, click it to open that character's view of that dungeon. 'Characters' picks who shows; right-click a name to hide or forget one.",
+			text = "Every character against every dungeon and raid, side by side: who's ready, who's missing what, who has turn-ins waiting.\n\nHover a cell for the details, click it to open that character's view of it. 'Characters' picks who shows; right-click a name to hide or forget one.",
 		},
 		{
 			tab = "party", target = "party.share", side = "below",
@@ -91,6 +91,21 @@ ns.TOURS = {
 	},
 	-- "what's new" tours, one per version, started from that version's patch notes in About.
 	-- keep only the newest three, the About tab ignores older ones anyway
+	["v0.6"] = {
+		{
+			tab = "dungeons", target = "dungeons.list", side = "right",
+			title = "What's new in 0.6",
+			text = "Raids are here: Barrow Deeps, Hyjal Summit and Onyxia's Lair, under Raids after the dungeons. "
+				.. "The tab is now called Dungeons & Raids.\n\nOnyxia's Lair needs the Drakefire Amulet. Its attunement quest shows there, "
+				.. "counts once it's turned in, and Guide Me takes you through the chain.",
+		},
+		{
+			title = "A better Mini Panel",
+			text = "While Guide Me runs, the Mini Panel shows your progress at each stop, like \"Altered Snapjaw Shell: 3/8\". "
+				.. "Hover a stop for the quest's objective, every part with your progress, and who it's handed in to.\n\n"
+				.. "Thanks for using Worth Preparing!",
+		},
+	},
 	["v0.5.1"] = {
 		{
 			tab = "dungeons", target = "viewing", side = "below",
@@ -139,30 +154,6 @@ ns.TOURS = {
 			title = "That's all for 0.5",
 			text = "Add-ons for Worth Preparing lists what's made for it and whether you have each one.\n\n"
 				.. "Thanks for using Worth Preparing! Questions, ideas or bugs: my contact info is at the top right.",
-		},
-	},
-	["v0.4"] = {
-		{
-			title = "What's new in 0.4",
-			text = "A quick look at hiding the dungeons you don't care about.",
-		},
-		{
-			tab = "dungeons", target = "dungeons.list", side = "right", also = "dungeons.filter", alsoSide = "right",
-			title = "Hide a dungeon",
-			text = "Right-click any dungeon in the list and pick \"Hide this dungeon\". Each character hides its own.\n\n"
-				.. "\"Hidden dungeons\" in the dropdown lists them, and right-clicking one there shows it again. "
-				.. "In a group, a dungeon only leaves the Party tab when everyone has hidden it.\n\nThanks to /u/ffball on Reddit for the idea!",
-		},
-		{
-			tab = "options", box = "Dungeon list", side = "below",
-			title = "Tidy the list",
-			text = "Two new options move finished dungeons, or ones with no quests for this character, to Hidden too. "
-				.. "One you show again stays in the list.\n\n\"Show them all again\" brings back everything this character hid.",
-		},
-		{
-			tab = "about",
-			title = "That's all for 0.4",
-			text = "Thanks for using Worth Preparing! Questions, ideas or bugs: my contact info is at the top right.",
 		},
 	},
 }

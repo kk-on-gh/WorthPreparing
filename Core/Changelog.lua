@@ -3,6 +3,21 @@ local ns = WorthPreparing
 -- mirrors CHANGELOG.md, newest first. the game can't read that file
 ns.CHANGELOG = {
 	{
+		version = "0.6", date = "2026-12-14", shipped = true,
+		sections = {
+			{ heading = "Added", items = {
+				"Raids: Barrow Deeps, Hyjal Summit and Onyxia's Lair, under their own heading after the dungeons, with their size.",
+				"Onyxia's Lair needs the Drakefire Amulet: its attunement quest counts once it's turned in, and Guide Me takes you through the chain.",
+				"Guide Me pauses inside raids too, and add-ons made for Worth Preparing, like Loot, see which raid you're in.",
+				"The Mini Panel shows your progress at a stop as your quest log words it (\"Altered Snapjaw Shell: 3/8\"), one line per part left. Counts that used to be in the stop's name moved there.",
+				"Hover a stop in the Mini Panel for the quest's objective, each part with your progress, who it's handed in to, and any note on the spot.",
+			}},
+			{ heading = "Changed", items = {
+				"The Dungeons tab is now Dungeons & Raids. Its dropdown's \"Finished dungeons\" and \"Hidden dungeons\" are now \"Finished\" and \"Hidden\".",
+			}},
+		},
+	},
+	{
 		version = "0.5.4", date = "2026-12-12", shipped = true,
 		sections = {
 			{ heading = "Fixed", items = {

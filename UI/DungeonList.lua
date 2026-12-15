@@ -8,9 +8,9 @@ local FILTERS = {
 	{ value = "ready", text = "Ready to go in" },
 	{ value = "open", text = "Quests to get" },
 	{ value = "class", text = "Has class quests" },
-	{ value = "done", text = "Finished dungeons" },
-	{ value = "all", text = "All dungeons" },
-	{ value = "hidden", text = "Hidden dungeons" },
+	{ value = "done", text = "Finished" },
+	{ value = "all", text = "All dungeons and raids" },
+	{ value = "hidden", text = "Hidden" },
 }
 
 local pane, scroll, child
@@ -151,7 +151,7 @@ local function visible(dungeon, result, filter, level)
 	return ns.Readiness.NearLevel(dungeon, level)
 end
 
-local pinnedLabel, noneLabel
+local pinnedLabel, noneLabel, raidsLabel
 local LABEL_HEIGHT = 20
 
 -- what an empty filter means, in words
@@ -160,14 +160,14 @@ local NONE_TEXT = {
 	ready = "Nothing is ready to go in yet.",
 	open = "No quests to get right now.",
 	class = "No class quests left to do.",
-	done = "No finished dungeons yet.",
-	all = "No dungeons.",
-	hidden = "No hidden dungeons. Right-click a dungeon in the list to hide it.",
+	done = "Nothing finished yet.",
+	all = "No dungeons or raids.",
+	hidden = "Nothing hidden. Right-click one in the list to hide it.",
 }
 
 local function noneText(filter)
 	if searchText ~= "" then
-		return "No dungeon or quest matches \"" .. searchText .. "\"."
+		return "Nothing matches \"" .. searchText .. "\"."
 	end
 	return NONE_TEXT[filter] or "Nothing to show."
 end
@@ -180,6 +180,7 @@ local function fill(row, dungeon, result, selected)
 	local class = openClassQuest(result)
 	local classColor = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[tostring(class):upper()]
 	row.meta:SetText(ns.ColorText("Level " .. (dungeon.levelText or (dungeon.min .. "-" .. dungeon.max)), { r, g, b })
+		.. (dungeon.size and ("   " .. ns.Journal.SizeText(dungeon)) or "")
 		.. (class and ns.ColorText("   class quest", classColor and { classColor.r, classColor.g, classColor.b } or { 1, 1, 1 }) or "")
 		.. (guiding and ns.ColorText("   guiding", ns.COLORS.inside) or "")
 		.. (ns.IsDungeonListHidden(dungeon, result, ns.viewingKey) and ns.ColorText("   hidden", ns.COLORS.locked) or ""))
@@ -227,7 +228,7 @@ rowMenu = function(row)
 		if ns.IsDungeonListHidden(dungeon, result, key) then
 			root:CreateButton("Show it in the list again", function() ns.SetDungeonHidden(name, false, key) end)
 		else
-			root:CreateButton("Hide this dungeon", function()
+			root:CreateButton(dungeon.raid and "Hide this raid" or "Hide this dungeon", function()
 				local wasOpen = ns.selectedDungeon == name
 				ns.SetDungeonHidden(name, true, key)
 				-- the open one goes too: open the first one left, or none
@@ -268,7 +269,14 @@ function ns.RefreshDungeonList()
 		selected = matches[1].dungeon
 		ns.selectedDungeon = selected.name
 	end
+	raidsLabel:Hide()
 	for _, m in ipairs(matches) do
+		if m.dungeon.raid and not raidsLabel:IsShown() then
+			raidsLabel:ClearAllPoints()
+			raidsLabel:SetPoint("TOPLEFT", 10, -(y + 6))
+			raidsLabel:Show()
+			y = y + LABEL_HEIGHT
+		end
 		shown = shown + 1
 		local row = rows[shown] or createRow(shown)
 		place(row, y)
@@ -302,7 +310,7 @@ function ns.RefreshDungeonList()
 	pane.empty:SetShown(shown == 0)
 	if shown == 0 and ns.Journal.Available() then
 		local try = searchText == "" and settings.listFilter ~= "all" and settings.listFilter ~= "hidden"
-		pane.empty:SetText(noneText(settings.listFilter) .. (try and "\n\nTry \"All dungeons\"." or ""))
+		pane.empty:SetText(noneText(settings.listFilter) .. (try and "\n\nTry \"All dungeons and raids\"." or ""))
 	end
 	child:SetHeight(math.max(1, y))
 end
@@ -328,11 +336,11 @@ function ns.BuildDungeonList(parent)
 	end, 140, 22)
 	filter:SetPoint("TOPLEFT", 0, -2)
 	filter:SetPoint("RIGHT", parent, "RIGHT", 0, 0)
-	ns.AttachHookTooltip(filter, "Which dungeons to list.\n\nRight-click a dungeon to hide it for this character. Hidden ones only show under \"Hidden dungeons\" and in searches.\n\nA dungeon you open from elsewhere (the Roster, Guide Me) that doesn't fit shows at the bottom, under \"Open, not in this filter\", until you change the filter.")
+	ns.AttachHookTooltip(filter, "Which dungeons and raids to list.\n\nRight-click one to hide it for this character. Hidden ones only show under \"Hidden\" and in searches.\n\nOne you open from elsewhere (the Roster, Guide Me) that doesn't fit shows at the bottom, under \"Open, not in this filter\", until you change the filter.")
 
 
 	local box = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-	local search = ns.CreateSearchBox(parent, "Search all dungeons, quests or short names (bfd, zf)", function(text)
+	local search = ns.CreateSearchBox(parent, "Search dungeons, raids, quests or short names (bfd, zf)", function(text)
 		searchText = text
 		ns.openedElsewhere = false
 		ns.RefreshAll()
@@ -346,7 +354,7 @@ function ns.BuildDungeonList(parent)
 		end
 		self:ClearFocus()
 	end)
-	ns.AttachHookTooltip(search, "Searches every dungeon, whatever the filter: by name, by short name (bfd, smgy, zf...) or by any of its quests.\n\nEnter opens the first match. Escape or the x clears it.")
+	ns.AttachHookTooltip(search, "Searches every dungeon and raid, whatever the filter: by name, by short name (bfd, smgy, zf...) or by any of its quests.\n\nEnter opens the first match. Escape or the x clears it.")
 	ns.RegisterTourTarget("dungeons.search", search)
 
 	box:SetPoint("TOPLEFT", 0, -56)
@@ -366,13 +374,15 @@ function ns.BuildDungeonList(parent)
 	scroll:SetScript("OnSizeChanged", function(_, width) child:SetWidth(width) end)
 
 	pinnedLabel = ns.CreateLabel(child, "Open, not in this filter", "GameFontDisableSmall")
+	raidsLabel = ns.CreateLabel(child, "Raids", "GameFontNormalSmall")
+	raidsLabel:Hide()
 	noneLabel = ns.CreateLabel(child, "", "GameFontHighlight")
 	noneLabel:SetJustifyH("LEFT")
 	noneLabel:SetWordWrap(true)
 	noneLabel:Hide()
 	pinnedLabel:Hide()
 
-	parent.empty = ns.CreateLabel(box, "Nothing to show. Try \"All dungeons\".", "GameFontDisableSmall")
+	parent.empty = ns.CreateLabel(box, "Nothing to show. Try \"All dungeons and raids\".", "GameFontDisableSmall")
 	parent.empty:SetPoint("TOPLEFT", 12, -20)
 	parent.empty:SetPoint("RIGHT", -12, 0)
 	parent.empty:SetJustifyH("CENTER")

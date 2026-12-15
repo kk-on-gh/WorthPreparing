@@ -8,7 +8,7 @@ local ROW_HEIGHT, HEADER_HEIGHT, FOOTER_HEIGHT = 22, 40, 32
 
 local DUNGEON_FILTERS = {
 	{ value = "act", text = "Ones someone can act on" },
-	{ value = "all", text = "All dungeons" },
+	{ value = "all", text = "All dungeons and raids" },
 }
 
 StaticPopupDialogs["WPREP_FORGET_CHARACTER"] = {
@@ -109,7 +109,7 @@ local function cellTooltip(self)
 		GameTooltip:AddLine(" ")
 		GameTooltip:AddLine("As of " .. ns.RelativeTime(snapshot.updated), 0.6, 0.6, 0.6)
 	end
-	GameTooltip:AddLine("Click to see it in Dungeons", 0.5, 0.5, 0.5)
+	GameTooltip:AddLine("Click to see it in Dungeons & Raids", 0.5, 0.5, 0.5)
 	GameTooltip:Show()
 end
 
@@ -362,7 +362,7 @@ function ns.RefreshRoster()
 		empty:SetText("Log in on your other characters once with Worth Preparing on, and they'll show up here.")
 		empty:Show()
 	elseif rowIndex == 0 then
-		empty:SetText("Nothing to act on for these characters. Try \"All dungeons\".")
+		empty:SetText("Nothing to act on for these characters. Try \"All dungeons and raids\".")
 		empty:Show()
 	else
 		empty:Hide()
@@ -380,14 +380,14 @@ function ns.BuildRosterPanel(parent)
 			ns.RefreshAll()
 		end, 190, 22)
 	dungeonFilter:SetPoint("TOPLEFT", 12, -6)
-	ns.AttachHookTooltip(dungeonFilter, "Which dungeons to list: only the ones at least one character can do something about, or every one.\n\nA dungeon stays out of both when every character on the Roster hid it on the Dungeons tab.")
+	ns.AttachHookTooltip(dungeonFilter, "Which dungeons and raids to list: only the ones at least one character can do something about, or every one.\n\nA dungeon stays out of both when every character on the Roster hid it on the Dungeons tab.")
 
 	charactersButton = ns.CreateButton(parent, "Characters", 150, 22, function(self) charactersMenu(self) end,
 		"Pick which characters show, here, in the Viewing picker and in \"Also ready\". Hidden ones come back from here, "
 			.. "or from Options, Characters.")
 	charactersButton:SetPoint("LEFT", dungeonFilter, "RIGHT", 8, 0)
 
-	local hint = ns.CreateLabel(parent, "Click a cell to open it in Dungeons. Right-click a name to hide or forget it.", "GameFontDisableSmall")
+	local hint = ns.CreateLabel(parent, "Click a cell to open it in Dungeons & Raids. Right-click a name to hide or forget it.", "GameFontDisableSmall")
 	hint:SetPoint("RIGHT", parent, "TOPRIGHT", -14, -17)
 	hint:SetJustifyH("RIGHT")
 

@@ -277,31 +277,31 @@ end
 
 local function buildListBox(parent, y)
 	local height = 96
-	local box = createSectionBox(parent, y, height, "Dungeon list")
+	local box = createSectionBox(parent, y, height, "Dungeon and raid list")
 	local settings = ns.GetSettings()
 	attachCreditHeart(box, "list")
 
-	buildCheckbox(box, 10, -30, "Hide finished dungeons", settings.hideFinished, function(checked)
+	buildCheckbox(box, 10, -30, "Hide finished", settings.hideFinished, function(checked)
 		settings.hideFinished = checked
 		ns.RefreshAll()
-	end, "Moves dungeons you've done every quest for to \"Hidden dungeons\" in the Dungeons tab's dropdown. "
-		.. "Showing one again from there keeps it in the list.\n\n\"Finished dungeons\" still lists them all.")
-	buildCheckbox(box, 200, -30, "Hide dungeons with no quests", settings.hideNoQuests, function(checked)
+	end, "Moves dungeons and raids you've done every quest for to \"Hidden\" in the Dungeons & Raids tab's dropdown. "
+		.. "Showing one again from there keeps it in the list.\n\n\"Finished\" still lists them all.")
+	buildCheckbox(box, 200, -30, "Hide ones with no quests", settings.hideNoQuests, function(checked)
 		settings.hideNoQuests = checked
 		ns.RefreshAll()
-	end, "Moves dungeons with no quests for this character to \"Hidden dungeons\" in the Dungeons tab's dropdown. "
+	end, "Moves dungeons and raids with no quests for this character to \"Hidden\" in the Dungeons & Raids tab's dropdown. "
 		.. "Showing one again from there keeps it in the list.")
 
 	local hiddenText = ns.CreateLabel(box, "", "GameFontHighlightSmall")
 	hiddenText:SetPoint("TOPLEFT", 14, -68)
 	local unhide = ns.CreateButton(box, "Show them all again", 150, 22, function()
 		ns.UnhideAllDungeons()
-	end, "Puts every dungeon this character hid back in the lists, whatever the two options above say.")
+	end, "Puts every dungeon and raid this character hid back in the lists, whatever the two options above say.")
 	unhide:SetPoint("LEFT", hiddenText, "RIGHT", 10, 0)
 	local function refresh()
 		local count = ns.HiddenDungeonCount()
-		hiddenText:SetText(count == 0 and "This character hasn't hidden any dungeons. Right-click one in the Dungeons tab's list to hide it."
-			or (count == 1 and "This character hid 1 dungeon." or ("This character hid " .. count .. " dungeons.")))
+		hiddenText:SetText(count == 0 and "This character hasn't hidden anything. Right-click one in the Dungeons & Raids tab's list to hide it."
+			or ("Hidden by this character: " .. count))
 		unhide:SetShown(count > 0)
 	end
 	ns.AttachHookTooltip(hiddenText, function()
@@ -310,7 +310,7 @@ local function buildListBox(parent, y)
 			names[#names + 1] = name
 		end
 		table.sort(names)
-		local where = "Each character hides its own. Hidden dungeons stay out of every list. \"Hidden dungeons\" in the Dungeons tab's dropdown shows them, and searching still finds them."
+		local where = "Each character hides its own. Hidden ones stay out of every list. \"Hidden\" in the Dungeons & Raids tab's dropdown shows them, and searching still finds them."
 		return #names > 0 and ("You hid: " .. table.concat(names, ", ") .. "\n\n" .. where) or where
 	end)
 	hiddenText:EnableMouse(true)
@@ -350,9 +350,9 @@ local function buildGuideBox(parent, y)
 		.. "else the game's own map pin (which WaypointUI and similar addons follow).\n\n"
 		.. "A pick that isn't loaded falls back to the game's pin.")
 
-	buildCheckbox(box, 10, -60, "Remind me if I enter a dungeon missing quests", settings.announceOnEnter, function(checked)
+	buildCheckbox(box, 10, -60, "Remind me if I enter a dungeon or raid missing quests", settings.announceOnEnter, function(checked)
 		settings.announceOnEnter = checked
-	end, "A note in your own chat window when you walk into a dungeon you still have quests to get for. "
+	end, "A note in your own chat window when you walk into a dungeon or raid you still have quests to get for. "
 		.. "It's never sent to your group or anyone else.")
 	buildCheckbox(box, 10, -84, "Show the Mini Panel while Guide Me runs", settings.guideWindow, function(checked)
 		settings.guideWindow = checked

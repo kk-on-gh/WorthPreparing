@@ -588,7 +588,7 @@ function ns.BuildAboutPanel(parent)
 	welcome:SetWordWrap(true)
 	welcome:SetSpacing(3)
 	welcome:SetText("Thank you so much for trying Worth Preparing!\n"
-		.. "Pick a dungeon to see if you're ready to go in, and if you're not, Guide Me takes you to everything you're missing.\n"
+		.. "Pick a dungeon or raid to see if you're ready to go in, and if you're not, Guide Me takes you to everything you're missing.\n"
 		.. "Please feel very free to share any feedback, bug reports, feature requests, etc with me, I'd love to hear from you.")
 
 	local companions = buildCompanions(header, welcome, titleSize - 2)

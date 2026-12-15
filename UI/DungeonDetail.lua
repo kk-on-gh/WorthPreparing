@@ -136,6 +136,9 @@ local function rowTooltip(self)
 	if quest.level then
 		GameTooltip:AddLine("Level " .. quest.level .. (quest.requires and (", needs " .. quest.requires) or ""), 0.8, 0.8, 0.8)
 	end
+	if row.attunement then
+		GameTooltip:AddLine("Attunement: needed to enter, done once it's turned in", 0.35, 0.8, 1, true)
+	end
 	if quest.objective then
 		GameTooltip:AddLine(ns.Clean(quest.objective), 1, 0.82, 0, true)
 	end
@@ -270,7 +273,10 @@ local function refreshHeader(dungeon, result)
 	refreshArt(dungeon)
 	header.name:SetText(dungeon.name)
 	local meta = "Level " .. (dungeon.levelText or "?")
-	if dungeon.location then
+	if dungeon.raid then
+		meta = meta .. ", " .. ns.Journal.SizeText(dungeon)
+	end
+	if type(dungeon.location) == "string" and dungeon.location ~= "" then
 		meta = meta .. "  \124\124  " .. dungeon.location
 	end
 	header.meta:SetText(ns.Clean(meta))
@@ -393,7 +399,7 @@ function unavailableToggle()
 		settings.showUnavailable = not settings.showUnavailable
 		ns.RefreshAll()
 	end)
-	ns.AttachHookTooltip(toggleButton, "Quests in this dungeon that this character can't do (another faction or class, a profession, "
+	ns.AttachHookTooltip(toggleButton, "Quests here that this character can't do (another faction or class, a profession, "
 		.. "a race, or not in the game right now), each with the reason. They never count toward the verdict.")
 	emptyLine = ns.CreateLabel(child, "No quests here for this character.", "GameFontDisableSmall")
 	emptyLine:Hide()
@@ -418,6 +424,7 @@ function drawRow(row, data, y, width)
 	row.level:SetText((data.quest.level and ("Lv " .. data.quest.level) or "")
 		.. (data.state ~= "unavailable" and classTag(data) or "")
 		.. chainTag(data)
+		.. (data.attunement and ns.ColorText("   attunement", ns.COLORS.inside) or "")
 		.. (stopNumber and ns.ColorText("   stop " .. stopNumber, ns.COLORS.inside) or ""))
 	row.text:SetWidth(math.max(60, width - 84))
 	row.text:SetText(data.text or "")
@@ -438,7 +445,7 @@ function ns.RefreshDungeonDetail()
 	if not dungeon then
 		header:Hide()
 		scroll:Hide()
-		pane.empty:SetText(ns.selectedDungeon == false and "Nothing open: nothing on the left fits." or "Pick a dungeon on the left.")
+		pane.empty:SetText(ns.selectedDungeon == false and "Nothing open: nothing on the left fits." or "Pick a dungeon or raid on the left.")
 		pane.empty:Show()
 		return
 	end
@@ -616,7 +623,7 @@ local function buildHeader(parent)
 		if door and not ns.Waypoints.Set(door, dungeon.name .. " entrance") then
 			ns.Waypoints.OpenMap(door)
 		end
-	end, "A waypoint to the dungeon's entrance.")
+	end, "A waypoint to the entrance.")
 	header.entrance:SetPoint("RIGHT", header.guide, "LEFT", -6, 0)
 
 	header.journal = ns.CreateButton(header, "Journal", 70, 22, function()
@@ -629,7 +636,7 @@ local function buildHeader(parent)
 				ns.Journal.OpenQuest(dungeon.name, first.id)
 			end
 		end
-	end, "Open this dungeon in ForeverDungeonJournal.")
+	end, "Open it in ForeverDungeonJournal.")
 	header.journal:SetPoint("RIGHT", header.entrance, "LEFT", -6, 0)
 	header.name:SetPoint("RIGHT", header.journal, "LEFT", -8, 0)
 	header.name:SetWordWrap(false)
@@ -665,7 +672,7 @@ function ns.BuildDungeonDetail(parent)
 		ns.RefreshAll()
 	end)
 
-	parent.empty = ns.CreateLabel(parent, "Pick a dungeon on the left.", "GameFontDisable")
+	parent.empty = ns.CreateLabel(parent, "Pick a dungeon or raid on the left.", "GameFontDisable")
 	parent.empty:SetPoint("CENTER")
 	parent.empty:Hide()
 

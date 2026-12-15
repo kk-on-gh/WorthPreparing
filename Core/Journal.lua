@@ -50,7 +50,19 @@ end
 
 local cache
 
--- every real dungeon page, in FDJ's own order
+-- raids' sizes by page name, in FDJ's order
+local function raidSizes()
+	local sizes, order = {}, {}
+	for i, raid in ipairs(table_("RAIDS")) do
+		if type(raid) == "table" and type(raid.page) == "string" then
+			sizes[raid.page] = tonumber(raid.size)
+			order[raid.page] = i
+		end
+	end
+	return sizes, order
+end
+
+-- every real dungeon page in FDJ's own order, then the raids
 function J.Dungeons()
 	local t = fdj()
 	if not t then
@@ -60,6 +72,7 @@ function J.Dungeons()
 		return cache
 	end
 	local list, seen = {}, {}
+	local sizes, raidOrder = raidSizes()
 	local function add(name)
 		local page = t.DB[name]
 		if seen[name] or type(page) ~= "table" or page.questChainPage or type(page.quests) ~= "table" then
@@ -69,6 +82,8 @@ function J.Dungeons()
 		local lo, hi = parseRange(page.level)
 		list[#list + 1] = {
 			name = name,
+			raid = page.raidPage == true or nil,
+			size = page.raidPage and sizes[name] or nil,
 			min = lo or 0,
 			max = hi or lo or 0,
 			levelText = page.level,
@@ -82,17 +97,61 @@ function J.Dungeons()
 		add(name)
 	end
 	local extra = {}
-	for name in pairs(t.DB) do
+	for name, page in pairs(t.DB) do
 		if not seen[name] then
-			extra[#extra + 1] = name
+			extra[#extra + 1] = { name = name, raid = type(page) == "table" and page.raidPage == true }
 		end
 	end
-	table.sort(extra)
-	for _, name in ipairs(extra) do
-		add(name)
+	table.sort(extra, function(a, b)
+		if a.raid ~= b.raid then
+			return b.raid
+		end
+		local ra, rb = raidOrder[a.name] or math.huge, raidOrder[b.name] or math.huge
+		if ra ~= rb then
+			return ra < rb
+		end
+		return a.name < b.name
+	end)
+	for _, e in ipairs(extra) do
+		add(e.name)
+	end
+	-- a raid's attunement: quests on other pages FDJ tags with its key (Onyxia's Drakefire Amulet, in UBRS)
+	for _, dungeon in ipairs(list) do
+		local key = dungeon.raid and dungeon.page.raidKey
+		if key then
+			local quests, ids = {}, {}
+			for _, quest in ipairs(dungeon.page.quests) do
+				quests[#quests + 1] = quest
+				ids[quest.id or false] = true
+			end
+			for _, other in ipairs(list) do
+				for _, quest in ipairs(other.raid and {} or other.page.quests) do
+					if type(quest) == "table" and quest.attunement == key and quest.id and not ids[quest.id] then
+						local copy = {}
+						for k, v in pairs(quest) do
+							copy[k] = v
+						end
+						copy.attuneFrom = other.name
+						quests[#quests + 1] = copy
+						ids[quest.id] = true
+					end
+				end
+			end
+			if #quests > #dungeon.page.quests then
+				dungeon.page = setmetatable({ quests = quests }, { __index = dungeon.page })
+			end
+		end
 	end
 	cache = list
 	return list
+end
+
+-- "40-player raid", or nil for a dungeon
+function J.SizeText(dungeon)
+	if not (dungeon and dungeon.raid) then
+		return nil
+	end
+	return dungeon.size and (dungeon.size .. "-player raid") or "Raid"
 end
 
 function J.Find(name)
@@ -694,6 +753,20 @@ function J.OpenObjectives(questID)
 	return open[1] and open or nil
 end
 
+-- every objective of a quest in your log, as the game words it: { { text, done } }; nil when it can't say
+function J.Objectives(questID)
+	if ctx or not J.InLog(questID) then
+		return nil
+	end
+	local all = {}
+	for _, o in ipairs(objectives(questID)) do
+		if type(o) == "table" and type(o.text) == "string" and o.text ~= "" then
+			all[#all + 1] = { text = o.text, done = o.finished == true }
+		end
+	end
+	return all[1] and all or nil
+end
+
 local function bossIn(text, dungeon)
 	local lower = text:lower()
 	for _, boss in ipairs(dungeon and dungeon.page.bosses or {}) do
@@ -1185,7 +1258,7 @@ end
 -- the dungeons the current instance may be: FDJ splits wings into pages ("Scarlet Monastery: Library")
 function J.DungeonsForInstance()
 	local ok, name, instanceType = pcall(GetInstanceInfo)
-	if not ok or instanceType ~= "party" or type(name) ~= "string" then
+	if not ok or (instanceType ~= "party" and instanceType ~= "raid") or type(name) ~= "string" then
 		return {}
 	end
 	local matches, lower = {}, name:lower()
